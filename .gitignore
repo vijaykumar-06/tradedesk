@@ -1,0 +1,30 @@
+# Secrets and local state
+.env
+*.env
+!.env.example
+data/
+backend/data/
+*.db
+*.log
+STOP_TRADING
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
