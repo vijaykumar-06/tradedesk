@@ -57,6 +57,7 @@ class ExecutionService:
         self.kill_switch = kill_switch
         self.clock = clock
         bus.subscribe("OrderFilled", self._on_fill)
+        bus.subscribe("BrokerOrderCancelled", self._on_broker_cancel)
 
     # ---- Commands ---------------------------------------------------------
     def propose(self, plan: TradePlan) -> OrderIntent:
@@ -179,6 +180,13 @@ class ExecutionService:
         self._update(intent, IntentStatus.CLOSED, f"{kind.value.lower()} filled at {p['price']}",
                      closed_at=self.clock.now(), realized_pnl=pnl)
         self._check_daily_loss()
+
+    def _on_broker_cancel(self, event: Event) -> None:
+        """The broker cancelled or rejected an entry we did not cancel ourselves."""
+        intent = self.journal.get_intent(event.payload["intent_id"])
+        if intent is not None and intent.status is IntentStatus.SUBMITTED:
+            self._update(intent, IntentStatus.BROKER_REJECTED,
+                         f"broker {event.payload.get('status')}: {event.payload.get('reason', '')}")
 
     def _check_daily_loss(self) -> None:
         realized = self.broker.account().realized_pnl_today

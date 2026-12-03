@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ibkr = ["ib_async>=1.0"]
-dev = ["pytest>=8", "httpx2>=2.0", "ruff>=0.5"]
+dev = ["pytest>=8", "httpx2>=2.0", "ruff>=0.5", "ib_async>=1.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

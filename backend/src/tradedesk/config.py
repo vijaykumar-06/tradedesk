@@ -15,6 +15,11 @@ class TradingMode(str, Enum):
     LIVE = "live"
 
 
+class BrokerKind(str, Enum):
+    SIM = "sim"  # built-in simulated broker (no IBKR needed)
+    IBKR = "ibkr"  # Interactive Brokers through IB Gateway (paper port only)
+
+
 class RiskLimits(BaseSettings):
     """Hard risk limits. See docs/SAFETY.md."""
 
@@ -35,6 +40,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="", env_file=".env", extra="ignore")
 
     trading_mode: TradingMode = TradingMode.PAPER
+    broker: BrokerKind = BrokerKind.SIM
     live_trading_confirmed: bool = False
     account_currency: str = "USD"
 
@@ -47,6 +53,8 @@ class Settings(BaseSettings):
     ibkr_host: str = "127.0.0.1"
     ibkr_port: int = 4002
     ibkr_client_id: int = 17
+    ibkr_account: str = ""  # optional; needed only if the login has several paper accounts
+    ibkr_connect_timeout: float = 10
 
     @property
     def database_url(self) -> str:
