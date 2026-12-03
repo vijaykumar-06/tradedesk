@@ -1,7 +1,9 @@
 """Walk through one paper trade against a running TradeDesk API.
 
-Usage (with the API running and TRADEDESK_API_TOKEN set in your shell):
+Usage (from the backend folder, with the API running):
     python scripts/demo_flow.py
+
+The token is read from backend/.env, or from TRADEDESK_API_TOKEN if that is set.
 
 The prices are made-up demo numbers for the paper broker, not a trade idea.
 """
@@ -13,9 +15,24 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 BASE = os.environ.get("TRADEDESK_URL", "http://127.0.0.1:8800")
-TOKEN = os.environ.get("TRADEDESK_API_TOKEN", "")
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def load_token() -> str:
+    token = os.environ.get("TRADEDESK_API_TOKEN", "").strip()
+    if token and not token.startswith("<"):
+        return token
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            if line.startswith("TRADEDESK_API_TOKEN="):
+                return line.split("=", 1)[1].strip()
+    return ""
+
+
+TOKEN = load_token()
 
 
 def call(method: str, path: str, body: dict | None = None) -> dict | list:
@@ -35,7 +52,7 @@ def call(method: str, path: str, body: dict | None = None) -> dict | list:
 
 def main() -> None:
     if not TOKEN:
-        sys.exit("Set TRADEDESK_API_TOKEN in your shell first (same value as in .env).")
+        sys.exit(f"No API token found. Set TRADEDESK_API_TOKEN in {ENV_FILE}.")
 
     print("1. Status:", json.dumps(call("GET", "/status")["account"]))
 

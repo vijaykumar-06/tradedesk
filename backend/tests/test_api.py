@@ -10,6 +10,12 @@ def test_health_needs_no_token(container):
     assert r.status_code == 200
 
 
+def test_root_redirects_to_docs(container):
+    r = TestClient(create_app(container)).get("/", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/docs"
+
+
 def test_routes_need_token(container):
     r = TestClient(create_app(container)).get("/status")
     assert r.status_code == 401

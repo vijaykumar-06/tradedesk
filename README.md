@@ -40,7 +40,6 @@ In a second PowerShell window:
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
-$env:TRADEDESK_API_TOKEN = "<same token as in .env>"
 python scripts\demo_flow.py
 ```
 

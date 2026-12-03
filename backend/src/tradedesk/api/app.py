@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from tradedesk import __version__
@@ -79,6 +79,10 @@ def create_app(container: Container | None = None) -> FastAPI:
     @app.exception_handler(ConfirmCodeMismatch)
     async def _bad_code(_: Request, exc: ConfirmCodeMismatch) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/docs")
 
     @app.get("/health")
     def health() -> dict:
