@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from tradedesk import __version__
 from tradedesk.api.container import Container, build_container
 from tradedesk.domain.models import Bar, IntentStatus, OrderIntent, TradePlan
+from tradedesk.execution.broker import BrokerError
 from tradedesk.execution.paper import PaperBroker
 from tradedesk.execution.service import (
     ConfirmCodeMismatch,
@@ -79,6 +80,10 @@ def create_app(container: Container | None = None) -> FastAPI:
     @app.exception_handler(ConfirmCodeMismatch)
     async def _bad_code(_: Request, exc: ConfirmCodeMismatch) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(BrokerError)
+    async def _broker_down(_: Request, exc: BrokerError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": f"Broker unavailable: {exc}"})
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:

@@ -11,7 +11,8 @@ broker only after you approve the exact order.
 **Phase 0 – Foundation: done.** Domain models, event bus, risk engine, approval
 workflow with confirm codes, paper broker with bracket orders, SQLite journal and
 audit log, kill switch, FastAPI API, 31 tests, CI.
-Next: **Phase 1 – IBKR adapter and market data** (`docs/specs/`).
+**Phase 1 – IBKR adapter: code done** (paper only, tested against a fake
+IBKR); live paper test pending. Next: market data (`docs/specs/market-data.md`).
 
 See `docs/ARCHITECTURE.md`, `docs/SAFETY.md` and `docs/ROADMAP.md`.
 
@@ -46,6 +47,25 @@ python scripts\demo_flow.py
 The demo proposes a made-up `DEMO` trade, shows the risk result and confirm code,
 asks you to type the code, then feeds two price bars to the paper broker so you
 can watch the entry and target fill and the P&L land in the journal.
+
+## Connecting to Interactive Brokers (paper)
+
+1. Install IB Gateway (Stable), log in with your **paper** username, choose
+   *IB API* and *Paper Trading*.
+2. In IB Gateway → Configure → Settings → API → Settings: socket port **4002**,
+   *Allow connections from localhost only* ticked, add `127.0.0.1` to Trusted
+   IPs. Leave *Read-Only API* ticked until you run the test order.
+3. In `backend/.env` set `BROKER=ibkr`.
+4. Check the connection (read-only):
+   ```powershell
+   python scripts\ibkr_smoke_test.py
+   ```
+5. Optional: untick *Read-Only API* and run
+   `python scripts\ibkr_smoke_test.py --test-order` to send one far-away paper
+   order through the approval flow and cancel it.
+
+TradeDesk refuses live ports (4001/7496) and any account that does not start
+with `DU` (IBKR paper accounts).
 
 ## API
 

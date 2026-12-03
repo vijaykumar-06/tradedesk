@@ -41,7 +41,8 @@ class Journal:
     def __init__(self, database_url: str) -> None:
         if database_url.startswith("sqlite:///") and not database_url.endswith(":memory:"):
             Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-        self._engine = create_engine(database_url, future=True)
+        connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
+        self._engine = create_engine(database_url, future=True, connect_args=connect_args)
         Base.metadata.create_all(self._engine)
         self._session = sessionmaker(self._engine, expire_on_commit=False)
 
