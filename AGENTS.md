@@ -4,7 +4,7 @@ Read this file, `docs/ARCHITECTURE.md` and `docs/SAFETY.md` before changing code
 
 ## Project
 TradeDesk: a local trading assistant for swing trading US stocks through
-Interactive Brokers. Python 3.12 backend (FastAPI, SQLAlchemy, Pydantic v2) in
+Interactive Brokers. Python 3.11+ backend (FastAPI, SQLAlchemy, Pydantic v2) in
 `backend/`, React + TypeScript dashboard in `frontend/` (Phase 3).
 
 ## Hard rules

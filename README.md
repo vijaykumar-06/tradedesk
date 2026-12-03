@@ -19,7 +19,7 @@ See `docs/ARCHITECTURE.md`, `docs/SAFETY.md` and `docs/ROADMAP.md`.
 
 ```powershell
 cd backend
-py -3.12 -m venv .venv
+python -m venv .venv          # Python 3.11+ (3.13 is fine)
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 pytest
