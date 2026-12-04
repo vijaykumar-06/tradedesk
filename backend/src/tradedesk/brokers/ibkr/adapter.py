@@ -38,6 +38,7 @@ REF_PREFIX = "td"
 DONE_CANCELLED = {"Cancelled", "ApiCancelled"}
 REJECTED = {"Inactive"}
 RECONNECT_MAX_SECONDS = 300
+FX_CACHE_SECONDS = 3600
 
 
 def order_ref(intent_id: str, kind: OrderKind) -> str:
@@ -103,6 +104,7 @@ class IbkrBroker:
         self._local_realized: dict[date, Decimal] = defaultdict(Decimal)
         self._next_retry = 0.0
         self._backoff = 5.0
+        self._fx_cache: dict[str, tuple[Decimal, float]] = {}
 
         self._ib.orderStatusEvent += self._on_order_status
         self._ib.errorEvent += self._on_error
@@ -180,8 +182,8 @@ class IbkrBroker:
             usd_rate = Decimal(1)
         else:
             usd_rate, _ = find("ExchangeRate", "USD")  # base currency per 1 USD
-            if not usd_rate:
-                raise BrokerError(f"No USD exchange rate yet for base currency {base}")
+            if not usd_rate:  # IBKR only reports rates for currencies the account holds
+                usd_rate = self._base_per_usd(base)
         cash_usd, _ = find("CashBalance", "USD")  # cash account: only the USD ledger buys US stocks
 
         ib_realized: Decimal | None = None
@@ -195,6 +197,26 @@ class IbkrBroker:
         q = Decimal("0.01")
         return AccountSnapshot(equity=(net_liq / usd_rate).quantize(q), cash=(cash_usd or Decimal(0)),
                                realized_pnl_today=realized.quantize(q), currency="USD")
+
+    def _base_per_usd(self, base: str) -> Decimal:
+        """Base-currency units per 1 USD from IBKR's free FX midpoint data, cached for an hour."""
+        from ib_async import Forex
+
+        cached = self._fx_cache.get(base)
+        if cached and time.monotonic() - cached[1] < FX_CACHE_SECONDS:
+            return cached[0]
+        for pair, invert in ((f"{base}USD", True), (f"USD{base}", False)):
+            try:
+                bars = self._session.run(lambda pair=pair: self._ib.reqHistoricalDataAsync(
+                    Forex(pair), "", "3 D", "1 day", "MIDPOINT", False, timeout=10), timeout=15)
+            except Exception:  # unknown pair or no data; try the other direction
+                continue
+            close = to_decimal(bars[-1].close) if bars else None
+            if close:
+                rate = (Decimal(1) / close) if invert else close
+                self._fx_cache[base] = (rate, time.monotonic())
+                return rate
+        raise BrokerError(f"No USD exchange rate available for base currency {base}")
 
     def positions(self) -> list[Position]:
         self._require_connection()

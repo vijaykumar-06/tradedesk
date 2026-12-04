@@ -313,3 +313,19 @@ def test_readonly_mode_connects_readonly_and_refuses_orders(tmp_path, clock):
     with pytest.raises(BrokerError, match="read-only"):
         broker.cancel_bracket(intent.id)
     assert fake.placed == []
+
+
+def test_fx_rate_fetched_when_account_has_no_usd(ib_container, fake_ib):
+    fake_ib.values = [v for v in fake_ib.values if v.tag != "ExchangeRate" and v.currency != "USD"]
+    acct = ib_container.broker.account()
+    assert acct.equity == Decimal("10000.00")  # 9200 EUR at ~1.087 USD per EUR
+    assert acct.cash == Decimal("0")  # no USD ledger yet
+    ib_container.broker.account()
+    assert fake_ib.fx_requests == ["EURUSD"]  # cached, fetched once
+
+
+def test_fx_rate_unavailable_is_broker_error(ib_container, fake_ib):
+    fake_ib.values = [v for v in fake_ib.values if v.tag != "ExchangeRate"]
+    fake_ib.fx_closes = {}
+    with pytest.raises(BrokerError, match="No USD exchange rate"):
+        ib_container.broker.account()
