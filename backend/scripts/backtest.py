@@ -83,8 +83,10 @@ def main() -> int:
     last = max(b[-1].ts.date() for b in uni.bars.values())
     start = args.start or date(first.year + 1, 1, 1)  # leave a year of history for indicators
     end = args.end or last
-    cfg = BacktestConfig(start=start, end=end, starting_cash=args.cash, limits=RiskLimits())
-    print(f"{spec.name}: {len(uni.bars)} symbols, {start} .. {end}, starting cash ${args.cash:,}")
+    cfg = BacktestConfig(start=start, end=end, starting_cash=args.cash, limits=RiskLimits(),
+                         max_hold_days=spec.max_hold_days)
+    print(f"{spec.name}: {len(uni.bars)} symbols, {start} .. {end}, starting cash ${args.cash:,}, "
+          f"time exit after {spec.max_hold_days} sessions")
 
     if args.simple:
         res = Backtester(spec.make(spec.default), uni.bars, cfg).run()

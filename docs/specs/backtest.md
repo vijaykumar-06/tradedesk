@@ -19,6 +19,17 @@ class Strategy(Protocol):
 - Indicators (`strategy/indicators.py`): SMA, EMA, ATR, RSI, highest high,
   lowest low, average volume, all over a `BarView`.
 
+## Rule sets (`strategy/rules.py`)
+
+| Name | Idea | Grid (walk-forward) | Time exit |
+|---|---|---|---|
+| `trend_pullback` | Close above SMA200 and RSI(2) ≤ `rsi_max`: buy the dip at the close; stop `stop_atr` × ATR(14); target 2R | rsi_max 5/10 × stop_atr 1.5/2.5 | 10 sessions |
+| `breakout` | Close above the prior `lookback`-day high on ≥ 1.5× 50-day volume, SMA50 > SMA200: limit ¼ ATR above the close; stop 2 × ATR; target `reward_risk` R | lookback 20/55 × reward_risk 2/3 | 30 sessions |
+
+Stops are rounded down and targets up to whole cents. Live trading has no
+automatic time exit yet: the Phase 3 scanner must alert when a position
+reaches its time limit, so live behaviour matches the backtest.
+
 ## Engine (`backtest/engine.py`)
 Day by day over all symbols: fill pending entries → exits (stop first, then
 target, then time) → expire entries → mark equity → scan → `RiskEngine.evaluate`

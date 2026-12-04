@@ -1,7 +1,7 @@
 # Strategy pass marks
 
-**Status: PROPOSED – the owner confirms or changes these before any strategy is
-backtested.** After that they are frozen for Phase 2. The numbers live in code
+**Status: FROZEN – accepted by the owner on 2026-12-04, before any strategy was
+run on real data.** They stay fixed for Phase 2. The numbers live in code
 in `backend/src/tradedesk/backtest/passmarks.py`; change both together, in a
 separate commit, and never after seeing results for the strategy being judged.
 
