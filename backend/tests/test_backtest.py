@@ -252,3 +252,18 @@ def test_walk_forward_uses_only_test_windows(limits):
     assert first.params == max(scores, key=lambda s: s[0])[1]
     assert wf.metrics is not None and wf.metrics.trades == len(wf.trades) > 0
     assert wf.equity[0][0] >= date(2022, 1, 3)
+
+
+def test_load_universe_tolerates_a_few_missing_days(tmp_path):
+    from tradedesk.backtest.data import load_universe
+    from tradedesk.data.store import BarStore
+
+    store = BarStore(tmp_path)
+    store.upsert("AVGO", "1d", "ibkr", [b for i, b in enumerate(flat("AVGO")) if i != 10])
+    store.upsert("GAPS", "1d", "ibkr", [b for i, b in enumerate(flat("GAPS")) if i % 10 != 5])
+    bad = flat("BAD")
+    bad[3] = bar("BAD", DAYS[3], 100, 99, 98, 100)  # high below open
+    store.upsert("BAD", "1d", "ibkr", bad)
+    uni = load_universe(store, ["avgo", "gaps", "bad", "none"])
+    assert set(uni.bars) == {"AVGO"} and "AVGO" in uni.tolerated
+    assert set(uni.rejected) == {"GAPS", "BAD"} and uni.missing == ["NONE"]

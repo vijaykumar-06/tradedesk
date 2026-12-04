@@ -75,6 +75,8 @@ def main() -> int:
         print(f"No stored bars for {', '.join(uni.missing)} (run fetch_bars.py)")
     for sym, report in uni.rejected.items():
         print(f"Skipped {sym}: {report.summary(limit=3)}")
+    for sym, report in uni.tolerated.items():
+        print(f"Using {sym} despite {report.summary(limit=3)}")
     if not uni.bars:
         return 1
     first = min(b[0].ts.date() for b in uni.bars.values())
