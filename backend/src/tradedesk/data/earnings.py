@@ -82,8 +82,11 @@ def _http_get(url: str, headers: dict[str, str], timeout: float = 10) -> str:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
+        detail = exc.read().decode("utf-8", "replace")[:150]
+        if exc.code == 401:
             raise MarketDataError("Finnhub rejected the API key (check FINNHUB_API_KEY)") from None
+        if exc.code == 403:
+            raise MarketDataError(f"Finnhub refused access (key or plan limit): {detail}") from None
         if exc.code == 429:
             raise MarketDataError("Finnhub rate limit reached; try again in a minute") from None
         raise MarketDataError(f"Finnhub HTTP {exc.code}") from None
