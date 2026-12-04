@@ -103,3 +103,39 @@ def test_blocked_symbols(limits):
     limits.blocked_symbols = ["GME"]
     d = RiskEngine(limits).evaluate(plan(symbol="GME"), RiskContext(account=account(), today=TODAY))
     assert "symbol_not_blocked" in failed(d)
+
+
+# ---- Earnings from the calendar (RiskContext) ----------------------------------
+def test_calendar_date_in_blackout_blocks(limits):
+    ctx = RiskContext(account=account(), today=TODAY, earnings_date=TODAY + timedelta(days=1),
+                      earnings_known_until=TODAY + timedelta(days=30))
+    d = RiskEngine(limits).evaluate(plan(), ctx)
+    assert "earnings_blackout" in failed(d)
+    assert "earnings in 1 days on 2026-12-03" in d.summary()
+
+
+def test_nearest_date_wins_so_calendar_can_only_tighten(limits):
+    # plan says 10 days away (would pass); calendar says 2 days -> blocked
+    ctx = RiskContext(account=account(), today=TODAY, earnings_date=TODAY + timedelta(days=2))
+    d = RiskEngine(limits).evaluate(plan(next_earnings=TODAY + timedelta(days=10)), ctx)
+    assert "earnings_blackout" in failed(d)
+    # calendar says 20 days, plan says today -> still blocked
+    ctx = RiskContext(account=account(), today=TODAY, earnings_date=TODAY + timedelta(days=20))
+    assert "earnings_blackout" in failed(RiskEngine(limits).evaluate(plan(next_earnings=TODAY), ctx))
+
+
+def test_known_clear_and_unknown_messages(limits):
+    clear = RiskContext(account=account(), today=TODAY, earnings_known_until=TODAY + timedelta(days=30))
+    check = next(c for c in RiskEngine(limits).evaluate(plan(), clear).checks
+                 if c.name == "earnings_blackout")
+    assert check.passed and check.detail == "no earnings before 2027-01-01"
+
+    unknown = RiskContext(account=account(), today=TODAY, earnings_note="Finnhub unreachable")
+    check = next(c for c in RiskEngine(limits).evaluate(plan(), unknown).checks
+                 if c.name == "earnings_blackout")
+    assert check.passed and check.detail == "earnings date unknown (Finnhub unreachable) - check manually"
+    # an expired "known until" is treated as unknown
+    stale = RiskContext(account=account(), today=TODAY, earnings_known_until=TODAY - timedelta(days=1))
+    check = next(c for c in RiskEngine(limits).evaluate(plan(), stale).checks
+                 if c.name == "earnings_blackout")
+    assert "unknown" in check.detail

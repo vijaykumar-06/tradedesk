@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -46,6 +47,9 @@ class RejectIn(BaseModel):
 class KillSwitchIn(BaseModel):
     on: bool
     reason: str = ""
+
+
+SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,11}$")
 
 
 class BarUpdateIn(BaseModel):
@@ -191,6 +195,19 @@ def create_app(container: Container | None = None) -> FastAPI:
                 "written": result.written, "error": result.error,
                 "issues": [vars(i) | {"day": str(i.day)} for i in
                            (result.report.issues if result.report else [])]}
+
+    @app.get("/earnings/{symbol}", dependencies=auth)
+    def earnings(symbol: str) -> dict:
+        """Next earnings date as the risk engine sees it."""
+        if not SYMBOL_RE.match(symbol.upper()):
+            raise HTTPException(status_code=400, detail="Invalid symbol")
+        today = c.clock.trading_day()
+        found = c.execution.earnings.lookup(symbol, today)
+        days = (found.next_date - today).days if found.next_date else None
+        return {"symbol": found.symbol, "next_date": found.next_date, "hour": found.hour,
+                "days_away": days, "known_until": found.known_until, "known": found.known,
+                "in_blackout": days is not None and days <= c.limits.earnings_blackout_days,
+                "summary": found.describe()}
 
     @app.post("/paper/bars", dependencies=auth)
     def paper_bar(body: BarIn) -> dict:

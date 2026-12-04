@@ -1,0 +1,6 @@
+{"earningsCalendar": [
+  {"date": "2027-01-28", "epsActual": null, "epsEstimate": 2.41, "hour": "amc", "quarter": 1,
+   "revenueActual": null, "revenueEstimate": 138500000000, "symbol": "AAPL", "year": 2027},
+  {"date": "2027-01-27", "epsActual": null, "epsEstimate": 3.12, "hour": "amc", "quarter": 2,
+   "revenueActual": null, "revenueEstimate": 69000000000, "symbol": "MSFT", "year": 2027}
+]}

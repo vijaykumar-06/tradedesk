@@ -28,6 +28,11 @@ class RiskContext:
     approvals_today: int = 0
     kill_switch_on: bool = False
     kill_switch_reason: str = ""
+    # From the earnings calendar (data/earnings.py). earnings_known_until set and
+    # earnings_date None means "no earnings through that date"; both None = unknown.
+    earnings_date: date | None = None
+    earnings_known_until: date | None = None
+    earnings_note: str = ""
 
 
 class RiskEngine:
@@ -120,16 +125,23 @@ class RiskEngine:
             f"{ctx.approvals_today} approved today (max {lim.max_trades_per_day})",
         )
 
-        if plan.next_earnings is None:
-            check("earnings_blackout", True, "earnings date unknown - check manually")
-        else:
-            days = (plan.next_earnings - ctx.today).days
-            in_window = 0 <= days <= lim.earnings_blackout_days
+        # The nearest upcoming date from either the plan (manual) or the calendar wins,
+        # so a looked-up date can only make this check stricter.
+        upcoming = sorted(d for d in (plan.next_earnings, ctx.earnings_date)
+                          if d is not None and d >= ctx.today)
+        if upcoming:
+            days = (upcoming[0] - ctx.today).days
+            in_window = days <= lim.earnings_blackout_days
             check(
                 "earnings_blackout",
                 not in_window,
-                f"earnings in {days} days (blackout {lim.earnings_blackout_days})",
+                f"earnings in {days} days on {upcoming[0]} (blackout {lim.earnings_blackout_days})",
             )
+        elif ctx.earnings_known_until is not None and ctx.earnings_known_until >= ctx.today:
+            check("earnings_blackout", True, f"no earnings before {ctx.earnings_known_until}")
+        else:
+            note = f" ({ctx.earnings_note})" if ctx.earnings_note else ""
+            check("earnings_blackout", True, f"earnings date unknown{note} - check manually")
 
         return RiskDecision(
             passed=all(c.passed for c in checks),

@@ -10,6 +10,7 @@ from tradedesk.config import BrokerKind, RiskLimits, Settings, TradingMode, asse
 from tradedesk.core.clock import Clock
 from tradedesk.core.events import EventBus
 from tradedesk.data.calendar import UsEquityCalendar
+from tradedesk.data.earnings import EarningsCalendar, FinnhubEarnings, NoEarningsCalendar
 from tradedesk.data.service import MarketDataService
 from tradedesk.data.sources import SOURCE_IBKR, SOURCE_RESEARCH, BarSource
 from tradedesk.data.store import BarStore
@@ -69,9 +70,13 @@ def build_container(settings: Settings | None = None, limits: RiskLimits | None 
         sources[SOURCE_RESEARCH] = TiingoSource(settings.tiingo_api_key.get_secret_value(), calendar)
     market_data = MarketDataService(BarStore(settings.data_dir), sources, calendar, clock)
 
+    earnings: EarningsCalendar = NoEarningsCalendar()
+    if settings.finnhub_api_key.get_secret_value():
+        earnings = FinnhubEarnings(settings.finnhub_api_key.get_secret_value(), settings.data_dir, clock)
+
     execution = ExecutionService(settings=settings, limits=limits, risk=RiskEngine(limits),
                                  broker=broker, journal=journal, bus=bus,
-                                 kill_switch=kill_switch, clock=clock)
+                                 kill_switch=kill_switch, clock=clock, earnings=earnings)
     bus.publish("AppStarted", mode=settings.trading_mode.value, broker=broker.name)
     if settings.broker is BrokerKind.IBKR:
         try:

@@ -59,6 +59,9 @@ class Settings(BaseSettings):
 
     # Free research history (adjusted daily bars) from tiingo.com. Optional.
     tiingo_api_key: SecretStr = SecretStr("")
+    # Upcoming earnings dates from finnhub.io (free). Without it the earnings
+    # blackout check reports "unknown - check manually".
+    finnhub_api_key: SecretStr = SecretStr("")
 
     @property
     def database_url(self) -> str:

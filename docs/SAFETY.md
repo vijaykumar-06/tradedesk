@@ -33,7 +33,7 @@ an ADR (`docs/adr/`) and a test that proves the new behaviour.
 | `RISK_MAX_POSITION_PCT` | 20 | Max share of equity in one position |
 | `RISK_MIN_REWARD_RISK` | 1.5 | Target distance ÷ stop distance |
 | `RISK_MAX_TRADES_PER_DAY` | 3 | Approved orders per day |
-| `RISK_EARNINGS_BLACKOUT_DAYS` | 3 | No entries this close to earnings |
+| `RISK_EARNINGS_BLACKOUT_DAYS` | 3 | No entries this close to earnings (nearest of the plan's date and the Finnhub calendar; checked at proposal and again at approval) |
 
 ## Paper gate before live (Phase 5)
 

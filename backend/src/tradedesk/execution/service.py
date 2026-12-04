@@ -13,6 +13,7 @@ from decimal import Decimal
 from tradedesk.config import RiskLimits, Settings
 from tradedesk.core.clock import NEW_YORK, Clock
 from tradedesk.core.events import Event, EventBus
+from tradedesk.data.earnings import EarningsCalendar, EarningsLookup, NoEarningsCalendar
 from tradedesk.domain.models import (
     IntentStatus,
     OrderIntent,
@@ -47,7 +48,7 @@ class ConfirmCodeMismatch(ExecutionError):
 class ExecutionService:
     def __init__(self, *, settings: Settings, limits: RiskLimits, risk: RiskEngine,
                  broker: Broker, journal: Journal, bus: EventBus, kill_switch: KillSwitch,
-                 clock: Clock) -> None:
+                 clock: Clock, earnings: EarningsCalendar | None = None) -> None:
         self.settings = settings
         self.limits = limits
         self.risk = risk
@@ -56,13 +57,17 @@ class ExecutionService:
         self.bus = bus
         self.kill_switch = kill_switch
         self.clock = clock
+        self.earnings = earnings or NoEarningsCalendar()
         bus.subscribe("OrderFilled", self._on_fill)
         bus.subscribe("BrokerOrderCancelled", self._on_broker_cancel)
 
     # ---- Commands ---------------------------------------------------------
     def propose(self, plan: TradePlan) -> OrderIntent:
         self.expire_stale()
-        decision = self.risk.evaluate(plan, self._context())
+        ctx = self._context(plan.symbol)
+        if plan.next_earnings is None and ctx.earnings_date is not None:
+            plan = plan.model_copy(update={"next_earnings": ctx.earnings_date})  # for the record
+        decision = self.risk.evaluate(plan, ctx)
         now = self.clock.now()
         intent = OrderIntent(
             plan=plan,
@@ -90,7 +95,7 @@ class ExecutionService:
             self.bus.publish("ApprovalCodeMismatch", intent_id=intent_id)
             raise ConfirmCodeMismatch("Confirm code does not match this exact order")
 
-        decision = self.risk.evaluate(intent.plan, self._context(),
+        decision = self.risk.evaluate(intent.plan, self._context(intent.plan.symbol),
                                       fixed_quantity=intent.quantity, exclude_intent_id=intent.id)
         if not decision.passed:
             intent = self._update(intent, IntentStatus.BLOCKED, decision.summary(), risk=decision)
@@ -137,8 +142,9 @@ class ExecutionService:
         return self._context()
 
     # ---- Internals --------------------------------------------------------
-    def _context(self) -> RiskContext:
+    def _context(self, symbol: str | None = None) -> RiskContext:
         today = self.clock.trading_day()
+        earnings = self._earnings(symbol, today) if symbol else None
         open_intents = self.journal.list_intents([s for s in IntentStatus if s.is_open])
         approvals_today = sum(
             1 for i in self.journal.list_intents(limit=500)
@@ -151,7 +157,17 @@ class ExecutionService:
             approvals_today=approvals_today,
             kill_switch_on=self.kill_switch.is_on,
             kill_switch_reason=self.kill_switch.reason,
+            earnings_date=earnings.next_date if earnings else None,
+            earnings_known_until=earnings.known_until if earnings else None,
+            earnings_note=earnings.error if earnings else "",
         )
+
+    def _earnings(self, symbol: str, today) -> EarningsLookup:
+        try:
+            return self.earnings.lookup(symbol, today)
+        except Exception as exc:  # a calendar problem must never break the risk check
+            log.warning("earnings lookup failed for %s: %s", symbol, exc)
+            return EarningsLookup(symbol.upper(), None, error="lookup failed")
 
     def _get(self, intent_id: str) -> OrderIntent:
         intent = self.journal.get_intent(intent_id)

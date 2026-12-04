@@ -30,10 +30,10 @@ and `check()` read the store.
   the limiter allows 45 and refuses rather than sleeping for an hour. The token
   is sent in the `Authorization` header, never in the URL.
   Stooq was considered and dropped: since 2026 it needs a captcha-issued key.
-- **Earnings dates:** not in this PR. Planned as a separate `EarningsSource`
-  (Finnhub or Alpha Vantage free tier, cached daily) that fills
-  `TradePlan.next_earnings`. Until then the risk engine reports
-  "earnings date unknown - check manually".
+- **Earnings dates** (`data/earnings.py`): Finnhub's earnings calendar (free
+  key, `FINNHUB_API_KEY`, sent in the `X-Finnhub-Token` header). One request per
+  symbol per New York day, looking 30 days ahead, cached in
+  `data/earnings/finnhub.json`. See "Earnings blackout" below.
 
 ## Timestamps
 
@@ -76,11 +76,25 @@ non-UTC timestamps and, for daily bars, missing trading days. Failures are
 logged and returned in `UpdateResult.report`; the scanner (Phase 2) skips
 symbols whose last check failed.
 
+## Earnings blackout
+
+`ExecutionService` looks up the symbol when a plan is proposed **and again at
+approval**, and passes the result to the risk engine in `RiskContext`.
+
+- The nearest upcoming date from the plan (`TradePlan.next_earnings`, manual)
+  or the calendar is used, so the calendar can only make the check stricter.
+- A calendar date is copied into the plan's `next_earnings` for the record.
+- "No earnings within 30 days" passes as `no earnings before <date>`.
+- Unknown (no key, Finnhub down, cache older than 2 days) passes with
+  `earnings date unknown - check manually`, as before. Any error in the lookup
+  is caught; it can never break or loosen the risk check.
+
 ## Tools
 
 - `python scripts/fetch_bars.py AAPL MSFT [--interval 1h] [--source research] [--start 2015-01-01]`
 - `python scripts/fetch_bars.py --check AAPL` re-checks stored bars.
-- API: `GET /bars/{symbol}` (stored bars) and `POST /bars/{symbol}/update`.
+- `python scripts/earnings.py AAPL MSFT` shows the next earnings dates.
+- API: `GET /bars/{symbol}`, `POST /bars/{symbol}/update`, `GET /earnings/{symbol}`.
 
 ## Tests
 
