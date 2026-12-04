@@ -51,7 +51,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("strategy", nargs="?")
     parser.add_argument("--list", action="store_true")
-    parser.add_argument("--symbols", nargs="+", default=UNIVERSE)
+    parser.add_argument("--symbols", nargs="+")
     parser.add_argument("--start", type=date.fromisoformat)
     parser.add_argument("--end", type=date.fromisoformat)
     parser.add_argument("--simple", action="store_true", help="single run, default parameters")
@@ -70,9 +70,12 @@ def main() -> int:
 
     settings = Settings()
     store = BarStore(settings.data_dir)
-    uni = load_universe(store, args.symbols)
+    symbols = args.symbols or (spec.universe() if spec.universe else UNIVERSE)
+    uni = load_universe(store, symbols)
     if uni.missing:
-        print(f"No stored bars for {', '.join(uni.missing)} (run fetch_bars.py)")
+        more = len(uni.missing) - 20
+        shown = ", ".join(uni.missing[:20]) + (f" and {more} more" if more > 0 else "")
+        print(f"No stored bars for {len(uni.missing)} of {len(symbols)} symbols: {shown}")
     for sym, report in uni.rejected.items():
         print(f"Skipped {sym}: {report.summary(limit=3)}")
     for sym, report in uni.tolerated.items():

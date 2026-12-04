@@ -34,7 +34,8 @@ def uptrend(n: int = 260) -> list[float]:
 
 
 def test_registry_and_grids():
-    assert set(REGISTRY) == {"trend_pullback", "breakout", "trend_pullback_v2", "breakout_v2"}
+    assert set(REGISTRY) == {"trend_pullback", "breakout", "trend_pullback_v2", "breakout_v2",
+                             "insider_cluster"}
     for spec in REGISTRY.values():
         assert spec.default in spec.grid and len(spec.grid) <= 4  # small grids: less curve fitting
 
