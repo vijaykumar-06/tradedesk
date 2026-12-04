@@ -10,7 +10,8 @@ Timeline for each session `d`:
      low may have come after the fill, the high may have come before it.
   3. Unfilled entries expire after `entry_valid_days` sessions.
   4. Equity is marked at the close.
-  5. Strategies with `exit_signal` are asked about each open position; those
+  5. Strategies with `exit_signal` are asked about each open position, and those
+     with `trail_stop` may raise (never lower) its stop for the next session; those
      with `needs_market` get the market index (SPY) up to `d` as `strategy.market`.
      The strategy scans each symbol's bars up to and including `d`; signals go
      through `RiskEngine.evaluate` exactly as in live trading (sizing, max
@@ -115,6 +116,7 @@ class _Open:
     sessions_left: int = 0  # for pending entries
     held: int = 0
     exit_at_open: bool = False  # strategy exit signal at the previous close
+    stop: Decimal = ZERO  # current stop; starts at plan.stop, a trailing stop only raises it
 
 
 class Backtester:
@@ -177,6 +179,7 @@ class Backtester:
                             cash -= price * entry.quantity + fee
                             entry.entry_day, entry.entry_index = day, day_i
                             entry.entry_price, entry.entry_fee = price, fee
+                            entry.stop = entry.plan.stop
                             entry.intent = entry.intent.model_copy(update={"status": IntentStatus.FILLED})
                             positions[sym] = entry
                         else:
@@ -192,9 +195,10 @@ class Backtester:
                     realized_today += close(sym, pos, day, day_i, bar.open * (1 - slip), "signal")
                     pos = None
                 if pos is not None:
-                    if bar.low <= pos.plan.stop:
+                    if bar.low <= pos.stop:
+                        reason = "stop" if pos.stop == pos.plan.stop else "trail"
                         realized_today += close(sym, pos, day, day_i,
-                                                min(bar.open, pos.plan.stop) * (1 - slip), "stop")
+                                                min(bar.open, pos.stop) * (1 - slip), reason)
                     elif bar.high >= pos.plan.target and pos.entry_day != day:
                         # not on the entry day: the high may have come before the fill
                         realized_today += close(sym, pos, day, day_i,
@@ -230,12 +234,20 @@ class Backtester:
 
     def _exit_signals(self, day: date, positions: dict[str, _Open]) -> None:
         exit_signal = getattr(self.strategy, "exit_signal", None)
-        if exit_signal is None:
+        trail = getattr(self.strategy, "trail_stop", None)
+        if exit_signal is None and trail is None:
             return
         for sym, pos in positions.items():
             i = self.index[sym].get(day)
-            if i is not None and pos.entry_day is not None:
-                pos.exit_at_open = bool(exit_signal(sym, BarView(self.bars[sym], i + 1), pos.entry_day))
+            if i is None or pos.entry_day is None:
+                continue
+            view = BarView(self.bars[sym], i + 1)
+            if exit_signal is not None:
+                pos.exit_at_open = bool(exit_signal(sym, view, pos.entry_day))
+            if trail is not None:
+                new_stop = trail(sym, view, pos.entry_day, pos.stop)
+                if new_stop is not None and new_stop > pos.stop:  # stops only ever move up
+                    pos.stop = new_stop.quantize(CENT, ROUND_HALF_UP)
 
     def _scan(self, day: date, equity: Decimal, free_cash: Decimal, realized_today: Decimal,
               pending: dict[str, _Open], positions: dict[str, _Open], result: BacktestResult) -> None:
