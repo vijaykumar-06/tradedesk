@@ -14,6 +14,9 @@ from tradedesk.brokers.ibkr.guards import IbkrGuardError, check_accounts, check_
 from tradedesk.brokers.ibkr.session import IbkrSession, InlineSession
 from tradedesk.config import BrokerKind, Settings, TradingMode
 from tradedesk.core.events import EventBus
+from tradedesk.data.ibkr_history import IbkrHistory
+from tradedesk.data.service import MarketDataService
+from tradedesk.data.store import BarStore
 from tradedesk.domain.models import IntentStatus, OrderKind, TradePlan
 from tradedesk.execution.broker import BrokerError
 from tradedesk.execution.service import ExecutionService
@@ -93,7 +96,9 @@ def ib_container(ib_settings, limits, clock, fake_ib) -> Container:
     broker.connect()
     execution = ExecutionService(settings=ib_settings, limits=limits, risk=RiskEngine(limits),
                                  broker=broker, journal=journal, bus=bus, kill_switch=kill, clock=clock)
-    return Container(ib_settings, limits, clock, bus, journal, kill, broker, execution)
+    market_data = MarketDataService(BarStore(ib_settings.data_dir),
+                                    {"ibkr": IbkrHistory(broker._session, clock=clock)}, clock=clock)
+    return Container(ib_settings, limits, clock, bus, journal, kill, broker, execution, market_data)
 
 
 def plan(symbol="AAPL") -> TradePlan:
@@ -264,6 +269,26 @@ def test_api_returns_503_when_broker_down(ib_container, fake_ib):
     r = client.post("/plans", json={"symbol": "MSFT", "entry": "400", "stop": "392", "target": "416"})
     assert r.status_code == 503
     assert "Broker unavailable" in r.json()["detail"]
+
+
+def test_api_updates_bars_from_ibkr_history(ib_container, fake_ib):
+    from datetime import date
+
+    from ib_async import BarData
+
+    fake_ib.history[("AAPL", "1 day")] = [
+        BarData(date=date(2026, 12, d), open=230.0, high=232.0, low=229.0, close=231.0 + d,
+                volume=1_000_000) for d in (1, 2)
+    ]
+    fake_ib.history[("AAPL", "1 day")].insert(0, BarData(
+        date=date(2026, 11, 30), open=228.0, high=230.0, low=227.0, close=229.0, volume=1_000_000))
+    client = TestClient(create_app(ib_container), headers={"X-API-Token": TOKEN})
+    # Clock: Wed 2 Dec 2026 13:00 New York, so 2 Dec is still trading and must not be saved
+    r = client.post("/bars/AAPL/update", json={"start": "2026-11-30"})
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["written"] == 2
+    bars = client.get("/bars/AAPL").json()["bars"]
+    assert [b["ts"][:10] for b in bars] == ["2026-11-30", "2026-12-01"]
+    assert {b["source"] for b in bars} == {"ibkr"}
 
 
 # ---- Threaded session -----------------------------------------------------------

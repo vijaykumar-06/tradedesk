@@ -14,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2.3",
     "sqlalchemy>=2.0",
     "tzdata>=2024.1",  # time-zone database; Windows does not ship one
+    "pyarrow>=15",  # Parquet bar store
 ]
 
 [project.optional-dependencies]

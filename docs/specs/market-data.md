@@ -5,35 +5,85 @@
 ## Interface
 
 ```python
-class MarketDataSource(Protocol):
-    def daily_bars(self, symbol: str, start: date, end: date) -> list[Bar]: ...
-    def hourly_bars(self, symbol: str, start: date, end: date) -> list[Bar]: ...
-    def next_earnings_date(self, symbol: str) -> date | None: ...
+class BarSource(Protocol):          # data/sources.py
+    name: str                       # "ibkr" or "research"
+    def bars(self, symbol: str, interval: str, start: date, end: date) -> list[Bar]: ...
 ```
+
+`interval` is `"1d"` or `"1h"`. `start` and `end` are New York session dates,
+both inclusive. `MarketDataService` (data/service.py) is what the rest of the
+app uses: `update()` fetches what is missing, checks it and saves it; `bars()`
+and `check()` read the store.
 
 ## Sources
 
-1. **IBKR** (`reqHistoricalData`) — primary once Phase 1's adapter works. Respect
-   IBKR pacing limits; cache everything.
-2. **A free research source** for multi-year backtests when IBKR history is
-   slow. Mark these bars `source="research"`; never use them to place orders.
-3. **Earnings dates** from a free calendar source, cached daily.
+| Source | Class | Prices | Use |
+|---|---|---|---|
+| `ibkr` | `IbkrHistory` (data/ibkr_history.py) | Raw `TRADES`, regular hours | Scanner, plans, orders |
+| `research` | `TiingoSource` (data/tiingo.py) | Split- and dividend-adjusted, daily only | Backtests only, never orders |
+
+- **IBKR** shares the broker's `ib_async` session. Requests go through a
+  `RateLimiter` (55 per 10 minutes, 1 s apart) to stay inside IBKR's pacing
+  rules. Hourly history is requested in 30-day chunks; daily in one request.
+- **Tiingo** needs a free token (`TIINGO_API_KEY`). One request returns a
+  symbol's whole history. The free plan allows about 50 requests an hour, so
+  the limiter allows 45 and refuses rather than sleeping for an hour. The token
+  is sent in the `Authorization` header, never in the URL.
+  Stooq was considered and dropped: since 2026 it needs a captcha-issued key.
+- **Earnings dates:** not in this PR. Planned as a separate `EarningsSource`
+  (Finnhub or Alpha Vantage free tier, cached daily) that fills
+  `TradePlan.next_earnings`. Until then the risk engine reports
+  "earnings date unknown - check manually".
+
+## Timestamps
+
+- All timestamps are UTC. `Bar.ts` is when the bar **closed**, so a backtest
+  can never use a bar before it was complete.
+- Daily bars: 16:00 New York on the session date (20:00 or 21:00 UTC).
+- Hourly bars: the end of the hour (IBKR labels bars by their start; the first
+  bar is 09:30–10:00), capped at 16:00 New York.
+- `session_date(ts)` gives the New York date a bar belongs to.
+- `UsEquityCalendar` (data/calendar.py) knows NYSE holidays by rule (Good
+  Friday, observed weekend holidays, Juneteenth from 2022, no Friday closure for
+  a Saturday New Year) plus one-off closures since 1994. Early closes are not
+  modelled; they don't affect daily or hourly bars.
 
 ## Storage
 
-- Parquet files in `data/bars/{interval}/{symbol}.parquet`, append-only, with a
-  `source` column.
-- A `BarStore` class with `read(symbol, interval, start, end)` and
-  `upsert(symbol, interval, bars)`.
+- `data/bars/{source}/{interval}/{SYMBOL}.parquet` (one file per source, so raw
+  and adjusted prices can never be mixed). Columns: ts, symbol, open, high, low,
+  close (decimal128(18, 6)), volume, interval, source.
+- `BarStore.read(symbol, interval, source, start, end)` and
+  `BarStore.upsert(symbol, interval, source, bars)`. Upsert replaces bars with
+  the same timestamp and returns how many rows were added or changed. Writes go
+  to a temporary file that replaces the original.
+- Symbols, intervals and source names are validated before they become paths.
 
-## Requirements
+## Update rules
 
-- All timestamps in UTC; daily bars keyed by the US/Eastern session date.
-- Adjusted prices (splits and dividends) for research; raw prices for order
-  placement.
-- Data-quality checks: no gaps on trading days, high ≥ max(open, close),
-  low ≤ min(open, close), volume ≥ 0. Failures are logged and the symbol is
-  skipped by the scanner that evening.
+- Never fetch past the last completed session (16:00 New York + 30 minutes)
+  and never store a bar whose `ts` is in the future.
+- IBKR: incremental. A run resumes 5 trading days before the last stored bar
+  to pick up late corrections. First run: 10 years daily, 1 year hourly.
+- Research: adjusted history changes after every split or dividend, so each
+  update re-fetches from the first stored bar (still one request).
+
+## Data quality
+
+`check_bars()` (data/quality.py) reports: price ≤ 0, high < max(open, close),
+low > min(open, close), negative volume, duplicates, bars on non-trading days,
+non-UTC timestamps and, for daily bars, missing trading days. Failures are
+logged and returned in `UpdateResult.report`; the scanner (Phase 2) skips
+symbols whose last check failed.
+
+## Tools
+
+- `python scripts/fetch_bars.py AAPL MSFT [--interval 1h] [--source research] [--start 2015-01-01]`
+- `python scripts/fetch_bars.py --check AAPL` re-checks stored bars.
+- API: `GET /bars/{symbol}` (stored bars) and `POST /bars/{symbol}/update`.
 
 ## Tests
-Fixture CSVs in `backend/tests/fixtures/`; no network in unit tests.
+
+`backend/tests/test_market_data.py` with fixtures in `backend/tests/fixtures/`
+(a CSV of November 2026 daily bars and a Tiingo JSON response). The IBKR
+source is tested against `FakeIB`; no network in unit tests.

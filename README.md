@@ -11,8 +11,9 @@ broker only after you approve the exact order.
 **Phase 0 – Foundation: done.** Domain models, event bus, risk engine, approval
 workflow with confirm codes, paper broker with bracket orders, SQLite journal and
 audit log, kill switch, FastAPI API, 31 tests, CI.
-**Phase 1 – IBKR adapter: code done** (paper only, tested against a fake
-IBKR); live paper test pending. Next: market data (`docs/specs/market-data.md`).
+**Phase 1 – IBKR adapter and market data: done** (paper only). Connected to
+the IBKR paper account; historical bars, US trading calendar, Parquet store and
+data-quality checks. Next: earnings dates, then Phase 2 (strategies, backtests).
 
 See `docs/ARCHITECTURE.md`, `docs/SAFETY.md` and `docs/ROADMAP.md`.
 
@@ -67,6 +68,26 @@ can watch the entry and target fill and the P&L land in the journal.
 TradeDesk refuses live ports (4001/7496) and any account that does not start
 with `DU` (IBKR paper accounts).
 
+## Price history
+
+```powershell
+cd C:\Users\vijay\Source\tradedesk\backend
+.\.venv\Scripts\Activate.ps1
+python scripts\fetch_bars.py AAPL MSFT NVDA            # IBKR daily bars (IB Gateway running)
+python scripts\fetch_bars.py AAPL --interval 1h        # IBKR hourly bars, last year
+python scripts\fetch_bars.py AAPL --source research --start 2005-01-01   # Tiingo, adjusted
+python scripts\fetch_bars.py --check AAPL              # re-check what is stored
+```
+
+- IBKR bars are raw prices and the only ones used for plans and orders.
+- Research bars come from [Tiingo](https://www.tiingo.com) (free account; put
+  the token in `TIINGO_API_KEY` in `backend/.env`). They are adjusted for splits
+  and dividends and are for backtests only.
+- Files: `backend/data/bars/{source}/{interval}/{SYMBOL}.parquet` (not in git).
+- The first IBKR run downloads 10 years of daily bars; later runs fetch only
+  what is new. IBKR allows about 60 history requests per 10 minutes, so large
+  backfills pause by themselves.
+
 ## API
 
 | Method | Path | Purpose |
@@ -81,6 +102,8 @@ with `DU` (IBKR paper accounts).
 | GET | `/positions`, `/orders` | Broker state |
 | POST | `/kill-switch` | `{"on": true, "reason": "..."}` |
 | GET | `/audit` | Append-only event log |
+| GET | `/bars/{symbol}` | Stored bars (`?interval=1d&source=ibkr&start=2026-01-01`) |
+| POST | `/bars/{symbol}/update` | Fetch missing bars, check and save them |
 | POST | `/paper/bars` | Feed a bar to the paper broker (simulation only) |
 
 ## Emergency stop

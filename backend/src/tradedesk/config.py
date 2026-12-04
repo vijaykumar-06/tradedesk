@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     ibkr_account: str = ""  # optional; needed only if the login has several paper accounts
     ibkr_connect_timeout: float = 10
     ibkr_readonly: bool = False  # True = data only; TradeDesk then refuses to send orders
+
+    # Free research history (adjusted daily bars) from tiingo.com. Optional.
+    tiingo_api_key: SecretStr = SecretStr("")
 
     @property
     def database_url(self) -> str:
