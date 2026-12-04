@@ -155,3 +155,23 @@ def test_api_earnings_endpoint(client, container):
     assert body["summary"] == "earnings 2026-12-04 after close"
     assert client.get("/earnings/..%2Fx").status_code in (400, 404)
     assert json.dumps(body)  # serialisable
+
+
+def test_http_errors_are_told_apart(monkeypatch):
+    import io
+    import urllib.error
+
+    from tradedesk.data import earnings as mod
+
+    def raise_code(code, body):
+        def opener(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, code, "x", {}, io.BytesIO(body))
+        return opener
+
+    monkeypatch.setattr(mod.urllib.request, "urlopen", raise_code(401, b'{"error":"Invalid API key"}'))
+    with pytest.raises(MarketDataError, match="rejected the API key"):
+        mod._http_get("https://finnhub.io/x", {})
+    monkeypatch.setattr(mod.urllib.request, "urlopen",
+                        raise_code(403, b"You don't have access to this resource."))
+    with pytest.raises(MarketDataError, match=r"plan limit.*access to this resource"):
+        mod._http_get("https://finnhub.io/x", {})
