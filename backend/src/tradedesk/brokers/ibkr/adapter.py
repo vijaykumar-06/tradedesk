@@ -90,13 +90,15 @@ class IbkrBroker:
     name = "ibkr-paper"
 
     def __init__(self, session: Session, settings: Settings, bus: EventBus, clock: Clock,
-                 known_intent: Callable[[str], bool] = lambda _id: True) -> None:
+                 known_intent: Callable[[str], bool] = lambda _id: True,
+                 fx_fallback: Callable[[str], Decimal | None] | None = None) -> None:
         self._session = session
         self._ib = session.ib
         self._settings = settings
         self._bus = bus
         self._clock = clock
         self._known_intent = known_intent
+        self._fx_fallback = fx_fallback
         self._account = ""
         self._guard_error: str | None = None
         self._published: set[int] = set()
@@ -199,12 +201,21 @@ class IbkrBroker:
                                realized_pnl_today=realized.quantize(q), currency="USD")
 
     def _base_per_usd(self, base: str) -> Decimal:
-        """Base-currency units per 1 USD from IBKR's free FX midpoint data, cached for an hour."""
+        """Base-currency units per 1 USD, cached for an hour.
+
+        Order: the injected fallback (ECB reference rates), then IBKR FX midpoint
+        data, which only works with an FX market-data permission.
+        """
         from ib_async import Forex
 
         cached = self._fx_cache.get(base)
         if cached and time.monotonic() - cached[1] < FX_CACHE_SECONDS:
             return cached[0]
+        if self._fx_fallback is not None:
+            rate = self._fx_fallback(base)
+            if rate:
+                self._fx_cache[base] = (rate, time.monotonic())
+                return rate
         for pair, invert in ((f"{base}USD", True), (f"USD{base}", False)):
             try:
                 bars = self._session.run(lambda pair=pair: self._ib.reqHistoricalDataAsync(

@@ -69,8 +69,10 @@ def _build_ibkr(settings: Settings, bus: EventBus, clock: Clock, journal: Journa
     from tradedesk.brokers.ibkr.adapter import IbkrBroker
     from tradedesk.brokers.ibkr.guards import check_port
     from tradedesk.brokers.ibkr.session import IbkrSession
+    from tradedesk.data.fx import EcbFxSource
 
     check_port(settings.ibkr_port, settings.trading_mode)  # fail fast on a live port
     session = IbkrSession()
     return IbkrBroker(session, settings, bus, clock,
-                      known_intent=lambda intent_id: journal.get_intent(intent_id) is not None)
+                      known_intent=lambda intent_id: journal.get_intent(intent_id) is not None,
+                      fx_fallback=EcbFxSource().base_per_usd)
