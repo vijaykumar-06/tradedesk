@@ -329,3 +329,22 @@ def test_fx_rate_unavailable_is_broker_error(ib_container, fake_ib):
     fake_ib.fx_closes = {}
     with pytest.raises(BrokerError, match="No USD exchange rate"):
         ib_container.broker.account()
+
+
+def test_ecb_fallback_used_before_ibkr_fx(ib_settings, clock):
+    fake = FakeIB()
+    fake.values = [v for v in fake.values if v.tag != "ExchangeRate" and v.currency != "USD"]
+    broker = IbkrBroker(InlineSession(fake), ib_settings, EventBus(), clock,
+                        fx_fallback=lambda base: Decimal("0.92"))
+    broker.connect()
+    assert broker.account().equity == Decimal("10000.00")
+    assert fake.fx_requests == []  # IBKR FX data not needed
+
+
+def test_ibkr_fx_used_when_ecb_unavailable(ib_settings, clock):
+    fake = FakeIB()
+    fake.values = [v for v in fake.values if v.tag != "ExchangeRate"]
+    broker = IbkrBroker(InlineSession(fake), ib_settings, EventBus(), clock, fx_fallback=lambda base: None)
+    broker.connect()
+    assert broker.account().equity == Decimal("10000.00")
+    assert fake.fx_requests == ["EURUSD"]

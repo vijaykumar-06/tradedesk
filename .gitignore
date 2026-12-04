@@ -2,8 +2,8 @@
 .env
 *.env
 !.env.example
-data/
-backend/data/
+/data/
+/backend/data/
 *.db
 *.log
 STOP_TRADING
