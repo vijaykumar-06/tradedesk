@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from tradedesk import __version__
 from tradedesk.api.container import Container, build_container
+from tradedesk.data.sources import DAILY, INTERVALS, MarketDataError
 from tradedesk.domain.models import Bar, IntentStatus, OrderIntent, TradePlan
 from tradedesk.execution.broker import BrokerError
 from tradedesk.execution.paper import PaperBroker
@@ -45,6 +46,13 @@ class RejectIn(BaseModel):
 class KillSwitchIn(BaseModel):
     on: bool
     reason: str = ""
+
+
+class BarUpdateIn(BaseModel):
+    interval: str = DAILY
+    source: str = "ibkr"
+    start: date | None = None
+    end: date | None = None
 
 
 class BarIn(BaseModel):
@@ -84,6 +92,10 @@ def create_app(container: Container | None = None) -> FastAPI:
     @app.exception_handler(BrokerError)
     async def _broker_down(_: Request, exc: BrokerError) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": f"Broker unavailable: {exc}"})
+
+    @app.exception_handler(MarketDataError)
+    async def _bad_data(_: Request, exc: MarketDataError) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
@@ -158,6 +170,27 @@ def create_app(container: Container | None = None) -> FastAPI:
     @app.get("/audit", dependencies=auth)
     def audit(limit: int = 100) -> list[dict]:
         return c.journal.audit(limit=min(limit, 1000))
+
+    @app.get("/bars/{symbol}", dependencies=auth)
+    def bars(symbol: str, interval: str = DAILY, source: str = "ibkr",
+             start: date | None = None, end: date | None = None, limit: int = 500) -> dict:
+        """Stored bars (newest `limit`), read from the local store only."""
+        if interval not in INTERVALS:
+            raise HTTPException(status_code=400, detail=f"interval must be one of {list(INTERVALS)}")
+        rows = c.market_data.bars(symbol, interval, source, start, end)[-max(1, min(limit, 5000)):]
+        return {"symbol": symbol.upper(), "interval": interval, "source": source,
+                "count": len(rows), "bars": [b.model_dump(mode="json") for b in rows]}
+
+    @app.post("/bars/{symbol}/update", dependencies=auth)
+    def update_bars(symbol: str, body: BarUpdateIn) -> dict:
+        """Fetch missing bars from the source, check them and save them."""
+        if body.interval not in INTERVALS:
+            raise HTTPException(status_code=400, detail=f"interval must be one of {list(INTERVALS)}")
+        result = c.market_data.update(symbol, body.interval, body.source, body.start, body.end)
+        return {"ok": result.ok, "summary": result.summary(), "fetched": result.fetched,
+                "written": result.written, "error": result.error,
+                "issues": [vars(i) | {"day": str(i.day)} for i in
+                           (result.report.issues if result.report else [])]}
 
     @app.post("/paper/bars", dependencies=auth)
     def paper_bar(body: BarIn) -> dict:

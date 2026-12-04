@@ -65,13 +65,15 @@ class Bar(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str
-    ts: datetime
+    ts: datetime  # when the bar CLOSED (UTC); daily bars use 16:00 New York
     open: Decimal
     high: Decimal
     low: Decimal
     close: Decimal
     volume: int = 0
     interval: str = "1d"
+    # "ibkr" = raw broker prices; "research" = split/dividend-adjusted, never used for orders
+    source: str = "unknown"
 
 
 class TradePlan(BaseModel):

@@ -1,0 +1,8 @@
+[
+  {"date": "2026-11-30T00:00:00.000Z", "close": 236.9, "high": 238.2, "low": 235.1, "open": 235.6, "volume": 45210000,
+   "adjClose": 236.9, "adjHigh": 238.2, "adjLow": 235.1, "adjOpen": 235.6, "adjVolume": 45210000, "divCash": 0.0, "splitFactor": 1.0},
+  {"date": "2026-11-27T00:00:00.000Z", "close": 234.5, "high": 235.0, "low": 232.75, "open": 233.1, "volume": 21980000,
+   "adjClose": 234.5, "adjHigh": 235.0, "adjLow": 232.75, "adjOpen": 233.1, "adjVolume": 21980000, "divCash": 0.0, "splitFactor": 1.0},
+  {"date": "2026-11-25T00:00:00.000Z", "close": 233.8, "high": 234.9, "low": 231.4, "open": 232.0, "volume": 39870000,
+   "adjClose": 233.5512345678, "adjHigh": 234.6497, "adjLow": 231.1532, "adjOpen": 231.7545, "adjVolume": 39870000, "divCash": 0.26, "splitFactor": 1.0}
+]

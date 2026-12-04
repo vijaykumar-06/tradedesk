@@ -63,6 +63,9 @@ class FakeIB:
         self.realized_pnl = float("nan")
         self.fx_closes: dict[str, float] = {"EURUSD": 1.0869565}  # ~0.92 EUR per USD
         self.fx_requests: list[str] = []
+        # Stock history: (symbol, barSize) -> list of BarData; requests are recorded
+        self.history: dict[tuple[str, str], list[Any]] = {}
+        self.history_requests: list[dict] = []
         self.values = [
             AccountValue("DU1234567", "NetLiquidation", "9200", base, ""),
             AccountValue("DU1234567", "ExchangeRate", "0.92", "USD", ""),
@@ -102,7 +105,12 @@ class FakeIB:
         return self.position_list
 
     async def reqHistoricalDataAsync(self, contract, endDateTime, durationStr, barSizeSetting,
-                                     whatToShow, useRTH, timeout=60):
+                                     whatToShow, useRTH, formatDate=1, timeout=60):
+        if contract.secType == "STK":
+            self.history_requests.append({
+                "symbol": contract.symbol, "end": endDateTime, "duration": durationStr,
+                "bar_size": barSizeSetting, "what": whatToShow, "rth": useRTH, "format": formatDate})
+            return list(self.history.get((contract.symbol, barSizeSetting), []))
         self.fx_requests.append(contract.symbol + contract.currency)
         close = self.fx_closes.get(contract.symbol + contract.currency)
         if close is None:

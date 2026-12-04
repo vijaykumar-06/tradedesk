@@ -57,8 +57,8 @@ Market data ─▶ Scanner ─▶ TradePlan ─▶ AI analyst note (read-only)
 | Safety | `backend/src/tradedesk/safety` | Kill switch, trading-mode guard | Phase 0 ✅ |
 | Journal | `backend/src/tradedesk/journal` | SQLite audit log and order-intent store | Phase 0 ✅ |
 | API | `backend/src/tradedesk/api` | FastAPI app used by the dashboard and MCP server | Phase 0 ✅ |
-| Brokers/IBKR | `backend/src/tradedesk/brokers/ibkr` | IBKR adapter via `ib_async` (paper only) | Phase 1 ✅ code + fake tests; live paper test pending account |
-| Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 (spec: `docs/specs/market-data.md`) |
+| Brokers/IBKR | `backend/src/tradedesk/brokers/ibkr` | IBKR adapter via `ib_async` (paper only) | Phase 1 ✅ connected to paper; test order pending USD cash |
+| Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 ✅ bars, calendar, Parquet store, quality checks; earnings source next (spec: `docs/specs/market-data.md`) |
 | Strategy | `backend/src/tradedesk/strategy` | Rule sets that turn bars into TradePlans | Phase 2 |
 | Backtest | `backend/src/tradedesk/backtest` | Walk-forward backtests with fees and slippage | Phase 2 |
 | Smart money | `backend/src/tradedesk/smartmoney` | SEC Form 4, Congress, NSE bulk/block deals as features | Phase 2 |
@@ -98,7 +98,8 @@ code changes and the old approval cannot be used.
 - SQLite (`data/tradedesk.db`) through SQLAlchemy 2.x. Postgres later only if
   needed.
 - Money and prices use `Decimal`. Times are stored in UTC.
-- Historical bars will be stored as Parquet files in `data/bars/` (Phase 1).
+- Historical bars are Parquet files in `data/bars/{source}/{interval}/{SYMBOL}.parquet`.
+  `Bar.ts` is when the bar closed (UTC), so backtests cannot look ahead.
 
 ## Running locally
 

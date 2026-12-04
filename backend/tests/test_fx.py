@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 import pytest
+
 from tradedesk.data.fx import EcbFxSource, parse_ecb_csv
 
 # Shape of the ECB csvdata response (trimmed to the columns that matter)
