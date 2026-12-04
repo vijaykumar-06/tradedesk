@@ -58,7 +58,7 @@ Market data ─▶ Scanner ─▶ TradePlan ─▶ AI analyst note (read-only)
 | Journal | `backend/src/tradedesk/journal` | SQLite audit log and order-intent store | Phase 0 ✅ |
 | API | `backend/src/tradedesk/api` | FastAPI app used by the dashboard and MCP server | Phase 0 ✅ |
 | Brokers/IBKR | `backend/src/tradedesk/brokers/ibkr` | IBKR adapter via `ib_async` (paper only) | Phase 1 ✅ connected to paper; test order pending USD cash |
-| Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 ✅ bars, calendar, Parquet store, quality checks; earnings source next (spec: `docs/specs/market-data.md`) |
+| Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 ✅ bars, calendar, Parquet store, quality checks, earnings dates (Finnhub) (spec: `docs/specs/market-data.md`) |
 | Strategy | `backend/src/tradedesk/strategy` | Rule sets that turn bars into TradePlans | Phase 2 |
 | Backtest | `backend/src/tradedesk/backtest` | Walk-forward backtests with fees and slippage | Phase 2 |
 | Smart money | `backend/src/tradedesk/smartmoney` | SEC Form 4, Congress, NSE bulk/block deals as features | Phase 2 |

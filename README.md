@@ -13,7 +13,8 @@ workflow with confirm codes, paper broker with bracket orders, SQLite journal an
 audit log, kill switch, FastAPI API, 31 tests, CI.
 **Phase 1 – IBKR adapter and market data: done** (paper only). Connected to
 the IBKR paper account; historical bars, US trading calendar, Parquet store and
-data-quality checks. Next: earnings dates, then Phase 2 (strategies, backtests).
+data-quality checks, earnings dates for the blackout rule. Next: Phase 2
+(strategies, backtests).
 
 See `docs/ARCHITECTURE.md`, `docs/SAFETY.md` and `docs/ROADMAP.md`.
 
@@ -84,6 +85,17 @@ python scripts\fetch_bars.py --check AAPL              # re-check what is stored
   the token in `TIINGO_API_KEY` in `backend/.env`). They are adjusted for splits
   and dividends and are for backtests only.
 - Files: `backend/data/bars/{source}/{interval}/{SYMBOL}.parquet` (not in git).
+
+## Earnings dates
+
+The risk engine blocks new entries within `RISK_EARNINGS_BLACKOUT_DAYS` of
+earnings. Dates come from [Finnhub](https://finnhub.io/register) (free key in
+`FINNHUB_API_KEY`). Without a key every plan says "earnings date unknown - check
+manually".
+
+```powershell
+python scripts\earnings.py AAPL MSFT NVDA
+```
 - The first IBKR run downloads 10 years of daily bars; later runs fetch only
   what is new. IBKR allows about 60 history requests per 10 minutes, so large
   backfills pause by themselves.
@@ -104,6 +116,7 @@ python scripts\fetch_bars.py --check AAPL              # re-check what is stored
 | GET | `/audit` | Append-only event log |
 | GET | `/bars/{symbol}` | Stored bars (`?interval=1d&source=ibkr&start=2026-01-01`) |
 | POST | `/bars/{symbol}/update` | Fetch missing bars, check and save them |
+| GET | `/earnings/{symbol}` | Next earnings date and whether it is in the blackout |
 | POST | `/paper/bars` | Feed a bar to the paper broker (simulation only) |
 
 ## Emergency stop
