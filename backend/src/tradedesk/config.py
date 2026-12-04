@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     ibkr_client_id: int = 17
     ibkr_account: str = ""  # optional; needed only if the login has several paper accounts
     ibkr_connect_timeout: float = 10
+    ibkr_readonly: bool = False  # True = data only; TradeDesk then refuses to send orders
 
     @property
     def database_url(self) -> str:

@@ -115,7 +115,8 @@ class IbkrBroker:
         try:
             self._session.run(lambda: self._ib.connectAsync(
                 s.ibkr_host, s.ibkr_port, clientId=s.ibkr_client_id,
-                timeout=s.ibkr_connect_timeout, readonly=False), timeout=s.ibkr_connect_timeout + 5)
+                timeout=s.ibkr_connect_timeout, readonly=s.ibkr_readonly),
+                timeout=s.ibkr_connect_timeout + 5)
         except BrokerError:
             raise
         except Exception as exc:  # surface any connection failure as a broker error
@@ -133,8 +134,13 @@ class IbkrBroker:
         self._guard_error = None
         self._backoff = 5.0
         self._session.run(lambda: self._ib.reqPnL(account))
-        self._bus.publish("BrokerConnected", broker=self.name, account=mask_account(account))
+        self._bus.publish("BrokerConnected", broker=self.name, account=mask_account(account),
+                          readonly=s.ibkr_readonly)
         self.reconcile()
+
+    def _require_write(self) -> None:
+        if self._settings.ibkr_readonly:
+            raise BrokerError("IBKR connection is read-only (IBKR_READONLY=true); orders are disabled")
 
     def is_connected(self) -> bool:
         return bool(self._account) and self._guard_error is None and self._ib.isConnected()
@@ -213,6 +219,7 @@ class IbkrBroker:
     def submit_bracket(self, intent: OrderIntent) -> list[Order]:
         from ib_async import LimitOrder, Stock, StopOrder
 
+        self._require_write()
         self._require_connection()
         plan = intent.plan
         if plan.side is not Side.BUY:
@@ -255,6 +262,7 @@ class IbkrBroker:
                 for t, kind in zip(trades, (OrderKind.ENTRY, OrderKind.TARGET, OrderKind.STOP), strict=True)]
 
     def cancel_bracket(self, intent_id: str) -> None:
+        self._require_write()
         self._require_connection()
         trades = [t for t in self._session.run(self._ib.trades)
                   if (p := parse_ref(t.order.orderRef)) and p[0] == intent_id]
