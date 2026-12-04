@@ -293,3 +293,39 @@ def test_fill_timestamps_are_utc(ib_container, fake_ib):
     fake_ib.fill(fake_ib.by_kind("ENTRY"), 50.0)
     row = next(r for r in ib_container.journal.audit() if r["type"] == "OrderFilled")
     assert datetime.fromisoformat(row["payload"]["ts"]).tzinfo == UTC
+
+
+def test_readonly_mode_connects_readonly_and_refuses_orders(tmp_path, clock):
+    s = Settings(TRADEDESK_API_TOKEN=TOKEN, TRADEDESK_DATA_DIR=tmp_path, _env_file=None,
+                 broker=BrokerKind.IBKR, ibkr_port=4002, ibkr_readonly=True)
+    fake = FakeIB()
+    broker = IbkrBroker(InlineSession(fake), s, EventBus(), clock)
+    broker.connect()
+    assert fake.connect_calls[0]["readonly"] is True
+    assert broker.account().equity == Decimal("10000.00")  # data still works
+    from tradedesk.domain.models import OrderIntent, RiskDecision
+    intent = OrderIntent(plan=plan(), quantity=1, status=IntentStatus.APPROVED, confirm_code="X",
+                         risk=RiskDecision(passed=True, quantity=1, risk_amount=Decimal(2),
+                                           position_value=Decimal(50), checks=[]),
+                         expires_at=clock.now())
+    with pytest.raises(BrokerError, match="read-only"):
+        broker.submit_bracket(intent)
+    with pytest.raises(BrokerError, match="read-only"):
+        broker.cancel_bracket(intent.id)
+    assert fake.placed == []
+
+
+def test_fx_rate_fetched_when_account_has_no_usd(ib_container, fake_ib):
+    fake_ib.values = [v for v in fake_ib.values if v.tag != "ExchangeRate" and v.currency != "USD"]
+    acct = ib_container.broker.account()
+    assert acct.equity == Decimal("10000.00")  # 9200 EUR at ~1.087 USD per EUR
+    assert acct.cash == Decimal("0")  # no USD ledger yet
+    ib_container.broker.account()
+    assert fake_ib.fx_requests == ["EURUSD"]  # cached, fetched once
+
+
+def test_fx_rate_unavailable_is_broker_error(ib_container, fake_ib):
+    fake_ib.values = [v for v in fake_ib.values if v.tag != "ExchangeRate"]
+    fake_ib.fx_closes = {}
+    with pytest.raises(BrokerError, match="No USD exchange rate"):
+        ib_container.broker.account()

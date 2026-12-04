@@ -5,7 +5,8 @@
 
 The test order goes through the normal TradeDesk flow (risk check, confirm code,
 approval) for a buy limit far below the market, so it will not fill. It is then
-cancelled. It needs "Read-Only API" unticked in IB Gateway.
+cancelled. It needs "Read-Only API" unticked in IB Gateway. Without --test-order the script
+connects in read-only mode, so it also works while "Read-Only API" is ticked.
 """
 
 from __future__ import annotations
@@ -34,7 +35,9 @@ def main() -> int:
     settings = Settings()
     settings.broker = BrokerKind.IBKR
     settings.ibkr_client_id += 1  # don't clash with a running TradeDesk API
-    print(f"Connecting to IB Gateway at {settings.ibkr_host}:{settings.ibkr_port} (paper only)...")
+    settings.ibkr_readonly = not args.test_order  # data-only unless we test an order
+    mode = "read-only" if settings.ibkr_readonly else "orders enabled"
+    print(f"Connecting to IB Gateway at {settings.ibkr_host}:{settings.ibkr_port} (paper only, {mode})...")
     c = build_container(settings=settings)
     broker = c.broker
     if not broker.is_connected():  # type: ignore[attr-defined]

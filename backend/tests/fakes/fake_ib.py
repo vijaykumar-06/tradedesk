@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 from ib_async import (
@@ -60,6 +61,8 @@ class FakeIB:
         self.extra_open_trades: list[Trade] = []
         self.position_list: list[Position] = []
         self.realized_pnl = float("nan")
+        self.fx_closes: dict[str, float] = {"EURUSD": 1.0869565}  # ~0.92 EUR per USD
+        self.fx_requests: list[str] = []
         self.values = [
             AccountValue("DU1234567", "NetLiquidation", "9200", base, ""),
             AccountValue("DU1234567", "ExchangeRate", "0.92", "USD", ""),
@@ -97,6 +100,14 @@ class FakeIB:
 
     def positions(self, account: str = "") -> list[Position]:
         return self.position_list
+
+    async def reqHistoricalDataAsync(self, contract, endDateTime, durationStr, barSizeSetting,
+                                     whatToShow, useRTH, timeout=60):
+        self.fx_requests.append(contract.symbol + contract.currency)
+        close = self.fx_closes.get(contract.symbol + contract.currency)
+        if close is None:
+            return []
+        return [SimpleNamespace(close=close)]
 
     async def qualifyContractsAsync(self, *contracts: Any) -> list[Any]:
         return [None if c.symbol in UNKNOWN_SYMBOLS else Stock(c.symbol, "SMART", "USD", conId=1)
