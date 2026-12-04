@@ -13,8 +13,9 @@ workflow with confirm codes, paper broker with bracket orders, SQLite journal an
 audit log, kill switch, FastAPI API, 31 tests, CI.
 **Phase 1 – IBKR adapter and market data: done** (paper only). Connected to
 the IBKR paper account; historical bars, US trading calendar, Parquet store and
-data-quality checks, earnings dates for the blackout rule. Next: Phase 2
-(strategies, backtests).
+data-quality checks, earnings dates for the blackout rule.
+**Phase 2 – Strategy and research: in progress.** Backtester with walk-forward
+testing and pre-registered pass marks (`docs/research/pass-marks.md`); rule sets next.
 
 See `docs/ARCHITECTURE.md`, `docs/SAFETY.md` and `docs/ROADMAP.md`.
 
@@ -99,6 +100,17 @@ python scripts\earnings.py AAPL MSFT NVDA
 - The first IBKR run downloads 10 years of daily bars; later runs fetch only
   what is new. IBKR allows about 60 history requests per 10 minutes, so large
   backfills pause by themselves.
+
+## Backtesting
+
+```powershell
+python scripts\backtest.py --list            # registered strategies
+python scripts\backtest.py NAME              # walk-forward test, judged against the pass marks
+python scripts\backtest.py NAME --simple     # one quick in-sample run (not judged)
+```
+
+Backtests replay stored IBKR daily bars through the live risk engine with IBKR
+commissions and cautious fill rules. See `docs/specs/backtest.md`.
 
 ## API
 
