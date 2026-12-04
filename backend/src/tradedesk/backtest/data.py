@@ -1,0 +1,42 @@
+"""Load stored bars for a backtest and drop symbols that fail the quality checks."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from tradedesk.data.calendar import UsEquityCalendar
+from tradedesk.data.quality import QualityReport, check_bars
+from tradedesk.data.store import BarStore
+from tradedesk.domain.models import Bar
+
+
+@dataclass
+class Universe:
+    bars: dict[str, list[Bar]] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)
+    rejected: dict[str, QualityReport] = field(default_factory=dict)
+    tolerated: dict[str, QualityReport] = field(default_factory=dict)  # a few missing days only
+
+
+def load_universe(store: BarStore, symbols: list[str], source: str = "ibkr",
+                  interval: str = "1d", calendar: UsEquityCalendar | None = None,
+                  max_missing_days: int = 3) -> Universe:
+    """Stored bars per symbol. A symbol is dropped for any bad bar, or for more than
+    `max_missing_days` missing sessions (e.g. AVGO has no IBKR bar on 2018-04-05, the
+    day Broadcom re-domiciled; the backtester simply skips that day for it)."""
+    calendar = calendar or UsEquityCalendar()
+    out = Universe()
+    for symbol in dict.fromkeys(s.upper() for s in symbols):
+        bars = store.read(symbol, interval, source)
+        if not bars:
+            out.missing.append(symbol)
+            continue
+        report = check_bars(symbol, interval, bars, calendar)
+        if not report.ok:
+            only_gaps = all(i.kind == "missing_day" for i in report.issues)
+            if not only_gaps or len(report.issues) > max_missing_days:
+                out.rejected[symbol] = report
+                continue
+            out.tolerated[symbol] = report
+        out.bars[symbol] = bars
+    return out
