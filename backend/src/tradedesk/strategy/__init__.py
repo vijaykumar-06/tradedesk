@@ -15,6 +15,7 @@ class StrategySpec:
     make: Callable[[dict], Strategy]
     grid: list[dict]  # parameter sets tried by the walk-forward test
     default: dict
+    max_hold_days: int = 20  # time exit used when backtesting this rule set
 
 
 REGISTRY: dict[str, StrategySpec] = {}
@@ -24,5 +25,7 @@ def register(spec: StrategySpec) -> StrategySpec:
     REGISTRY[spec.name] = spec
     return spec
 
+
+from . import rules  # noqa: E402, F401  (registers the built-in rule sets)
 
 __all__ = ["REGISTRY", "BarView", "Signal", "Strategy", "StrategySpec", "register"]
