@@ -91,6 +91,51 @@ class Breakout:
         return Signal(plan, vol_ratio) if plan else None
 
 
+def market_uptrend(market: BarView | None) -> bool:
+    """SPY closed above its 200-day average on the signal day. No data = no."""
+    if market is None or len(market) == 0:
+        return False
+    trend = sma(market, 200)
+    return trend is not None and market[-1].close > trend
+
+
+class TrendPullbackV2(TrendPullback):
+    """v2 (2026-12-04), changes decided before running, after v1 failed:
+
+    1. Market filter: no new entries unless SPY is above its 200-day average
+       (v1 lost most in the 2021-22 decline).
+    2. Exit on strength: sell at the next open after the first close above the
+       5-day average (v1 rarely reached 2R; 302 of 682 trades timed out). The
+       2R target and the stop stay in place as the broker bracket.
+    """
+
+    name = "trend_pullback_v2"
+    needs_market = True
+    market: BarView | None = None
+
+    def scan(self, symbol: str, bars: BarView) -> Signal | None:
+        if not market_uptrend(self.market):
+            return None
+        return super().scan(symbol, bars)
+
+    def exit_signal(self, symbol: str, bars: BarView, entry_day) -> bool:
+        fast = sma(bars, 5)
+        return fast is not None and bars[-1].close > fast
+
+
+class BreakoutV2(Breakout):
+    """v2 (2026-12-04): v1 plus the SPY 200-day market filter. Nothing else changed."""
+
+    name = "breakout_v2"
+    needs_market = True
+    market: BarView | None = None
+
+    def scan(self, symbol: str, bars: BarView) -> Signal | None:
+        if not market_uptrend(self.market):
+            return None
+        return super().scan(symbol, bars)
+
+
 register(StrategySpec(
     name=TrendPullback.name,
     description="Oversold 2-day dip in a stock above its 200-day average; 2R target",
@@ -103,6 +148,22 @@ register(StrategySpec(
     name=Breakout.name,
     description="New 20/55-day closing high on 1.5x volume in an uptrend; 2R or 3R target",
     make=Breakout,
+    grid=[{"lookback": n, "reward_risk": r} for n in (20, 55) for r in (2, 3)],
+    default={"lookback": 20, "reward_risk": 2},
+    max_hold_days=30,
+))
+register(StrategySpec(
+    name=TrendPullbackV2.name,
+    description="v2: trend_pullback + SPY above its 200-day + sell on first close above the 5-day average",
+    make=TrendPullbackV2,
+    grid=[{"rsi_max": r, "stop_atr": s} for r in (5, 10) for s in (1.5, 2.5)],
+    default={"rsi_max": 10, "stop_atr": 1.5},
+    max_hold_days=10,
+))
+register(StrategySpec(
+    name=BreakoutV2.name,
+    description="v2: breakout + SPY above its 200-day average",
+    make=BreakoutV2,
     grid=[{"lookback": n, "reward_risk": r} for n in (20, 55) for r in (2, 3)],
     default={"lookback": 20, "reward_risk": 2},
     max_hold_days=30,

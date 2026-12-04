@@ -3,13 +3,16 @@
 Timeline for each session `d`:
   1. Pending entries (planned the evening before) fill if the low reaches the
      limit, at min(open, limit). A gap below the limit fills at the open.
-  2. Open positions: stop first (pessimistic), at min(open, stop) less
+  2. Open positions flagged by the strategy's exit signal the evening before
+     are sold at the open, less slippage. Then: stop first (pessimistic), at min(open, stop) less
      slippage; else target at max(open, target); else a time exit at the close
      after `max_hold_days` sessions. On the entry day only the stop counts: the
      low may have come after the fill, the high may have come before it.
   3. Unfilled entries expire after `entry_valid_days` sessions.
   4. Equity is marked at the close.
-  5. The strategy scans each symbol's bars up to and including `d`; signals go
+  5. Strategies with `exit_signal` are asked about each open position; those
+     with `needs_market` get the market index (SPY) up to `d` as `strategy.market`.
+     The strategy scans each symbol's bars up to and including `d`; signals go
      through `RiskEngine.evaluate` exactly as in live trading (sizing, max
      positions, duplicates, trades per day, daily loss, reward/risk, cash).
 
@@ -111,11 +114,13 @@ class _Open:
     entry_fee: Decimal = ZERO
     sessions_left: int = 0  # for pending entries
     held: int = 0
+    exit_at_open: bool = False  # strategy exit signal at the previous close
 
 
 class Backtester:
     def __init__(self, strategy: Strategy, bars_by_symbol: dict[str, list[Bar]],
-                 config: BacktestConfig, calendar: UsEquityCalendar | None = None) -> None:
+                 config: BacktestConfig, calendar: UsEquityCalendar | None = None,
+                 market: list[Bar] | None = None) -> None:
         self.strategy = strategy
         self.config = config
         self.calendar = calendar or UsEquityCalendar()
@@ -123,6 +128,10 @@ class Backtester:
         self.bars = {s.upper(): sorted(b, key=lambda x: x.ts) for s, b in bars_by_symbol.items()}
         self.index = {s: {session_date(b.ts): i for i, b in enumerate(bars)}
                       for s, bars in self.bars.items()}
+        self.market = sorted(market or [], key=lambda x: x.ts)
+        self.market_index = {session_date(b.ts): i for i, b in enumerate(self.market)}
+        if getattr(strategy, "needs_market", False) and not self.market:
+            raise ValueError(f"{getattr(strategy, 'name', 'strategy')} needs market (SPY) bars")
 
     def run(self) -> BacktestResult:
         cfg = self.config
@@ -179,6 +188,9 @@ class Backtester:
                             result.unfilled += 1
 
                 pos = positions.get(sym)
+                if pos is not None and pos.exit_at_open:
+                    realized_today += close(sym, pos, day, day_i, bar.open * (1 - slip), "signal")
+                    pos = None
                 if pos is not None:
                     if bar.low <= pos.plan.stop:
                         realized_today += close(sym, pos, day, day_i,
@@ -197,6 +209,8 @@ class Backtester:
 
             if day_i == len(days) - 1:
                 break
+            self._set_market(day)
+            self._exit_signals(day, positions)
             reserved = sum(p.plan.entry * p.quantity + ibkr_fee(p.quantity, p.plan.entry)
                            for p in pending.values())
             self._scan(day, equity, cash - reserved, realized_today, pending, positions, result)
@@ -207,6 +221,21 @@ class Backtester:
                 close(sym, pos, last_day, last_i, last_close[sym] * (1 - slip), "end")
             result.equity[-1] = (last_day, cash.quantize(CENT, ROUND_HALF_UP))
         return result
+
+    def _set_market(self, day: date) -> None:
+        if getattr(self.strategy, "needs_market", False):
+            i = self.market_index.get(day)
+            # no market bar for the day: an empty view, so market filters say "no"
+            self.strategy.market = BarView(self.market, 0 if i is None else i + 1)  # type: ignore[attr-defined]
+
+    def _exit_signals(self, day: date, positions: dict[str, _Open]) -> None:
+        exit_signal = getattr(self.strategy, "exit_signal", None)
+        if exit_signal is None:
+            return
+        for sym, pos in positions.items():
+            i = self.index[sym].get(day)
+            if i is not None and pos.entry_day is not None:
+                pos.exit_at_open = bool(exit_signal(sym, BarView(self.bars[sym], i + 1), pos.entry_day))
 
     def _scan(self, day: date, equity: Decimal, free_cash: Decimal, realized_today: Decimal,
               pending: dict[str, _Open], positions: dict[str, _Open], result: BacktestResult) -> None:

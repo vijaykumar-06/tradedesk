@@ -88,20 +88,21 @@ def main() -> int:
     print(f"{spec.name}: {len(uni.bars)} symbols, {start} .. {end}, starting cash ${args.cash:,}, "
           f"time exit after {spec.max_hold_days} sessions")
 
+    market = store.read(BENCHMARK, "1d", "ibkr")
     if args.simple:
-        res = Backtester(spec.make(spec.default), uni.bars, cfg).run()
+        res = Backtester(spec.make(spec.default), uni.bars, cfg, market=market).run()
         m = compute_metrics(res.trades, res.equity)
         show(f"Single run, parameters {spec.default} (in-sample: not judged)", m)
         print(f"  signals {res.signals}, blocked by risk {dict(res.blocked)}, unfilled {res.unfilled}")
         return 0
 
-    wf = walk_forward(spec.make, spec.grid, uni.bars, cfg, progress=lambda s: print("  " + s))
+    wf = walk_forward(spec.make, spec.grid, uni.bars, cfg, progress=lambda s: print("  " + s),
+                      market=market)
     assert wf.metrics is not None
     show("Walk-forward, test years only", wf.metrics)
-    bench = store.read(BENCHMARK, "1d", "ibkr")
-    if bench and wf.metrics.start and wf.metrics.end:
+    if market and wf.metrics.start and wf.metrics.end:
         show(f"Benchmark: buy and hold {BENCHMARK}",
-             buy_and_hold(bench, wf.metrics.start, wf.metrics.end, args.cash))
+             buy_and_hold(market, wf.metrics.start, wf.metrics.end, args.cash))
     marks = judge(wf.metrics)
     print("\nPass marks (docs/research/pass-marks.md):")
     for mark in marks:

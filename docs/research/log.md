@@ -12,3 +12,9 @@ Notes on v1 (2026-12-04):
 - Commissions were $1,364 (pullback) and $550 (breakout) on a $10,000 account: IBKR's $1 minimum per fill costs about 0.04R per round trip at $50 risk. Both edges are close to zero before costs too, so costs are not the whole story.
 - Pullback rarely reached its 2R target (75 of 682 trades); most exits were time exits. Its worst years were 2021–2022, when the market was falling or choppy.
 - Breakout's small profit came from a few big winners (negative without the top 5).
+| 2026-12-04 | trend_pullback_v2 | v2 | SPY above its 200-day average + sell at the next open after the first close above the 5-day average (decided after v1, committed in 6594bcd before running) | **FAILED** – 971 trades, +0.004R, PF 1.02, max DD 6.6%, Sharpe 0.08, 3/7 years positive. Win rate 61% but wins are small; exits: 794 signal, 154 stop |
+| 2026-12-04 | breakout_v2 | v2 | SPY above its 200-day average (same commit) | **FAILED** – 246 trades, +0.058R (−0.051R without top 5), PF 1.12, max DD 8.7%, Sharpe 0.27, 4/7 years positive |
+
+Engine check (2026-12-04, not a judged run): a strategy that peeks 5 days ahead made +1.47R a trade (PF 18.8, +351%); random entries made −0.18R a trade and +0.5% in money (PF 1.00). The engine rewards a real edge and charges for none, so the v1/v2 results are genuine: both rule sets are close to random on these 50 large caps after costs.
+
+Each rule set has one version left. Not to be used for small tweaks of the same idea.
