@@ -67,7 +67,8 @@ class WalkForwardResult:
 def walk_forward(make_strategy: Callable[[dict], Strategy], grid: list[dict],
                  bars: dict[str, list[Bar]], base: BacktestConfig, *, train_years: int = 3,
                  test_years: int = 1, objective: str = "expectancy_r", min_trades: int = 20,
-                 progress: Callable[[str], None] | None = None) -> WalkForwardResult:
+                 progress: Callable[[str], None] | None = None,
+                 market: list[Bar] | None = None) -> WalkForwardResult:
     if not grid:
         raise ValueError("parameter grid is empty")
     name = getattr(make_strategy(grid[0]), "name", "strategy")
@@ -78,13 +79,13 @@ def walk_forward(make_strategy: Callable[[dict], Strategy], grid: list[dict],
         best_params, best_score = grid[0], -math.inf
         for params in grid:
             cfg = replace(base, start=train_start, end=train_end)
-            res = Backtester(make_strategy(params), bars, cfg).run()
+            res = Backtester(make_strategy(params), bars, cfg, market=market).run()
             m = compute_metrics(res.trades, res.equity)
             score = float(getattr(m, objective)) if m.trades >= min_trades else -math.inf
             if score > best_score:
                 best_params, best_score = params, score
         cfg = replace(base, start=test_start, end=test_end, starting_cash=cash)
-        test = Backtester(make_strategy(best_params), bars, cfg).run()
+        test = Backtester(make_strategy(best_params), bars, cfg, market=market).run()
         fold = Fold((train_start, train_end), (test_start, test_end), best_params, best_score)
         fold.result, fold.test_metrics = test, compute_metrics(test.trades, test.equity)
         out.folds.append(fold)

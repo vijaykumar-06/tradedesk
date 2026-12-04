@@ -11,7 +11,7 @@ from tradedesk.domain.models import Bar
 from tradedesk.strategy import REGISTRY
 from tradedesk.strategy.base import BarView
 from tradedesk.strategy.indicators import atr
-from tradedesk.strategy.rules import Breakout, TrendPullback
+from tradedesk.strategy.rules import Breakout, BreakoutV2, TrendPullback, TrendPullbackV2
 
 CAL = UsEquityCalendar()
 DAYS = CAL.trading_days(date(2023, 1, 3), date(2024, 6, 28))
@@ -34,7 +34,7 @@ def uptrend(n: int = 260) -> list[float]:
 
 
 def test_registry_and_grids():
-    assert set(REGISTRY) == {"trend_pullback", "breakout"}
+    assert set(REGISTRY) == {"trend_pullback", "breakout", "trend_pullback_v2", "breakout_v2"}
     for spec in REGISTRY.values():
         assert spec.default in spec.grid and len(spec.grid) <= 4  # small grids: less curve fitting
 
@@ -87,3 +87,40 @@ def test_plans_pass_the_reward_risk_check(limits):
     for params in REGISTRY["trend_pullback"].grid:
         sig = TrendPullback(params).scan("TST", BarView(series(closes)))
         assert sig is not None and sig.plan.reward_risk >= limits.min_reward_risk
+
+
+def dip_bars() -> BarView:
+    closes = uptrend()
+    closes[-2:] = [closes[-3] * 0.97, closes[-3] * 0.94]
+    return BarView(series(closes))
+
+
+def test_v2_market_filter():
+    up_market = BarView(series(uptrend()))
+    down_market = BarView(series([80 - 0.08 * i for i in range(260)]))
+    params = {"rsi_max": 10, "stop_atr": 1.5}
+    s = TrendPullbackV2(params)
+    s.market = up_market
+    assert s.scan("TST", dip_bars()) is not None
+    s.market = down_market
+    assert s.scan("TST", dip_bars()) is None
+    s.market = BarView([], 0)  # no market data that day
+    assert s.scan("TST", dip_bars()) is None
+
+    closes = uptrend()
+    closes[-1] = max(closes[-21:-1]) * 1.04
+    vols = [1_000_000] * len(closes)
+    vols[-1] = 2_000_000
+    b = BreakoutV2({"lookback": 20, "reward_risk": 2})
+    b.market = down_market
+    assert b.scan("TST", BarView(series(closes, vols))) is None
+    b.market = up_market
+    assert b.scan("TST", BarView(series(closes, vols))) is not None
+
+
+def test_v2_pullback_exits_on_close_above_5_day_average():
+    s = TrendPullbackV2({"rsi_max": 10, "stop_atr": 1.5})
+    assert not s.exit_signal("TST", dip_bars(), DAYS[0])  # still below the 5-day average
+    closes = uptrend()
+    closes[-3:] = [closes[-4] * 0.95, closes[-4] * 0.94, closes[-4] * 1.02]
+    assert s.exit_signal("TST", BarView(series(closes)), DAYS[0])

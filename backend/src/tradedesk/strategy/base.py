@@ -30,6 +30,17 @@ class Strategy(Protocol):
         ...
 
 
+# Optional extras a strategy may define (the engine checks with getattr):
+#
+#   needs_market = True
+#       The engine sets `strategy.market` to a BarView of the market index
+#       (SPY) ending on the same day as `bars`, before every scan / exit call.
+#
+#   def exit_signal(self, symbol: str, bars: BarView, entry_day: date) -> bool
+#       Called after each close for open positions. True = sell at the next
+#       session's open (live: the evening scanner raises a "sell at open" alert).
+
+
 class BarView(Sequence[Bar]):
     """Read-only view of bars[0:end] so a strategy cannot see the future.
 

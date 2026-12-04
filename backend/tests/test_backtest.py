@@ -267,3 +267,41 @@ def test_load_universe_tolerates_a_few_missing_days(tmp_path):
     uni = load_universe(store, ["avgo", "gaps", "bad", "none"])
     assert set(uni.bars) == {"AVGO"} and "AVGO" in uni.tolerated
     assert set(uni.rejected) == {"GAPS", "BAD"} and uni.missing == ["NONE"]
+
+
+# ---- strategy exits and market view -----------------------------------------------
+class ExitAfterEntry(Scripted):
+    """Signals once, then asks to exit at the first close after entry."""
+
+    def exit_signal(self, symbol, bars, entry_day):
+        return session_date(bars[-1].ts) >= entry_day
+
+
+def test_exit_signal_sells_at_next_open(limits):
+    bars = with_bars(flat("AAA"), {1: (100, 100.4, 99.9, 100.2), 2: (101, 101.5, 100.5, 101)})
+    strat = ExitAfterEntry({("AAA", DAYS[0]): (plan(), 1.0)})
+    res = Backtester(strat, {"AAA": bars},
+                     BacktestConfig(start=DAYS[0], end=DAYS[-1], limits=limits)).run()
+    (t,) = res.trades
+    assert (t.exit_reason, t.exit_day, t.exit_price) == ("signal", DAYS[2], D("100.9495"))  # 101 - 5bps
+
+
+class MarketWatcher(Scripted):
+    needs_market = True
+    market = None
+
+    def scan(self, symbol, bars):
+        assert self.market is not None
+        if len(self.market):
+            assert self.market[-1].ts == bars[-1].ts  # same day, never later
+            with pytest.raises(IndexError):
+                self.market[len(self.market)]
+        return super().scan(symbol, bars)
+
+
+def test_market_view_matches_the_day(limits):
+    cfg = BacktestConfig(start=DAYS[0], end=DAYS[-1], limits=limits)
+    spy = flat("SPY", price=400)
+    Backtester(MarketWatcher({}), {"AAA": flat("AAA")}, cfg, market=spy).run()
+    with pytest.raises(ValueError, match="market"):
+        Backtester(MarketWatcher({}), {"AAA": flat("AAA")}, cfg)
