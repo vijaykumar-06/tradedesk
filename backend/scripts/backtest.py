@@ -116,6 +116,9 @@ def main() -> int:
     print("\nPass marks (docs/research/pass-marks.md):")
     for mark in marks:
         print(f"  [{'PASS' if mark.passed else 'FAIL'}] {mark.name:24} {mark.detail}")
+    if not spec.judged:
+        print("\nRESULT: NOT JUDGED - this rule set is for information only (see its description)")
+        return 0
     print("\nRESULT:", "PASSED" if passed(marks) else "FAILED")
     return 0 if passed(marks) else 2
 

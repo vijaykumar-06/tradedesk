@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     finnhub_api_key: SecretStr = SecretStr("")
     # SEC EDGAR asks automated clients to identify themselves: "TradeDesk Your Name you@example.com"
     sec_user_agent: str = ""
+    # Optional free key from openfigi.com: faster CUSIP -> ticker lookups for 13F data
+    openfigi_api_key: SecretStr = SecretStr("")
 
     @property
     def database_url(self) -> str:
