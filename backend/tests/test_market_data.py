@@ -349,3 +349,9 @@ def test_api_bars_endpoints(client, container, tmp_path):
     # sim broker: no IBKR source configured -> error result, not a crash
     resp = client.post("/bars/AAPL/update", json={})
     assert resp.status_code == 200 and resp.json()["ok"] is False
+
+
+def test_service_reports_invalid_symbols_instead_of_crashing(tmp_path):
+    svc = _service(tmp_path, FakeSource([]), datetime(2026, 12, 1, 3, 0, tzinfo=UTC))
+    result = svc.update("(CALX)")
+    assert not result.ok and "Invalid symbol" in result.summary()
