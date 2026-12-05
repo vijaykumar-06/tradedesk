@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 import time
 import urllib.error
 import urllib.request
@@ -75,6 +76,22 @@ def _dec(text: str) -> Decimal | None:
     return value if value.is_finite() else None
 
 
+_TICKER = re.compile(r"^[A-Z][A-Z0-9]{0,5}(\.[A-Z])?$")
+
+
+def clean_symbol(raw: str) -> str | None:
+    """Tidy a ticker as typed in a filing: "(CALX)" -> CALX, "NYSE:FBC" -> FBC,
+    "GEF,GEF.B" -> GEF, "brk.b" -> BRK.B. Returns None for anything else ("--", "N/A")."""
+    text = (raw or "").upper().strip().strip("\"'()[] ")
+    text = re.split(r"[,;/\s]+", text)[0] if text else ""
+    if ":" in text:
+        text = text.rsplit(":", 1)[1]
+    text = text.strip("()[] .")
+    if text in {"NONE", "NA", "N/A"} or not _TICKER.match(text):
+        return None
+    return text
+
+
 def _role(relationship: str) -> str:
     rel = relationship.upper()
     roles = [r for r, key in (("director", "DIRECTOR"), ("officer", "OFFICER")) if key in rel]
@@ -97,8 +114,8 @@ def parse_quarter(path: Path) -> list[InsiderPurchase]:
         for r in _table(zf, "SUBMISSION"):
             if r.get("DOCUMENT_TYPE", "").strip() in FORM4:
                 filed = _date(r.get("FILING_DATE", ""))
-                symbol = r.get("ISSUERTRADINGSYMBOL", "").strip().upper()
-                if filed and symbol and symbol not in {"NONE", "N/A", "NA"}:
+                symbol = clean_symbol(r.get("ISSUERTRADINGSYMBOL", ""))
+                if filed and symbol:
                     subs[r["ACCESSION_NUMBER"]] = (symbol, r.get("ISSUERCIK", "").strip(), filed)
         owners: dict[str, list[tuple[str, str, str, str]]] = {}
         for r in _table(zf, "REPORTINGOWNER"):

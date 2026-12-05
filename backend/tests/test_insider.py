@@ -152,3 +152,12 @@ def test_strategy_guards_price_mismatch_and_liquidity():
     day = date(2024, 1, 16)
     assert strat.scan("ACME", view_until(price_bars(price=120), day)) is None  # reused ticker / bad data
     assert strat.scan("ACME", view_until(price_bars(volume=10_000), day)) is None  # $0.5M a day: too thin
+
+
+def test_clean_symbol():
+    from tradedesk.smartmoney.form4 import clean_symbol
+
+    cases = {"(CALX)": "CALX", "(NYSE:FBC)": "FBC", "NASDAQ: lumo": "LUMO", "GEF,GEF.B": "GEF",
+             "brk.b": "BRK.B", " aapl ": "AAPL", "--": None, "N/A": None, "NONE": None, "": None,
+             "ABCDEFGH": None, "12AB": None, '"XYZ"': "XYZ"}
+    assert {raw: clean_symbol(raw) for raw in cases} == cases

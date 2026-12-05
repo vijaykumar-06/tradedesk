@@ -70,7 +70,10 @@ class MarketDataService:
             return UpdateResult(symbol, interval, source, None, end, 0, 0, None,
                                 error=f"source {source!r} is not configured")
         if start is None:
-            start = self._resume_from(symbol, interval, source, end)
+            try:
+                start = self._resume_from(symbol, interval, source, end)
+            except MarketDataError as exc:  # e.g. a symbol that can't be a file name
+                return UpdateResult(symbol, interval, source, None, end, 0, 0, None, error=str(exc))
             if start is None:
                 return UpdateResult(symbol, interval, source, None, end, 0, 0, None)
         if start > end:
@@ -86,7 +89,11 @@ class MarketDataService:
         report = check_bars(symbol, interval, complete, self.calendar) if complete else None
         if report and not report.ok:
             log.warning("data quality: %s", report.summary())
-        written = self.store.upsert(symbol, interval, source, complete)
+        try:
+            written = self.store.upsert(symbol, interval, source, complete)
+        except MarketDataError as exc:
+            return UpdateResult(symbol, interval, source, start, end, len(complete), 0, report,
+                                error=str(exc))
         return UpdateResult(symbol, interval, source, start, end, len(complete), written, report)
 
     def _resume_from(self, symbol: str, interval: str, source: str, end: date) -> date | None:
