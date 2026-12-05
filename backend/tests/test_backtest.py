@@ -324,3 +324,17 @@ def test_trailing_stop_only_moves_up(limits):
     # after day 2 the stop is 101 (close 102 - 1); day 3 trades down through it
     assert (t.exit_reason, t.exit_day, t.exit_price) == ("trail", DAYS[3], D("100.9495"))
     assert t.stop == D("98")  # the trade keeps its initial stop for R calculations
+
+
+def test_lite_bars_match_the_store(tmp_path):
+    from tradedesk.backtest.data import read_lite
+    from tradedesk.data.store import BarStore
+
+    store = BarStore(tmp_path)
+    store.upsert("AAA", "1d", "ibkr", flat("AAA"))
+    store.upsert("BBB", "1d", "ibkr", flat("BBB"))
+    full, lite, other = store.read("AAA", "1d", "ibkr"), read_lite(store, "aaa"), read_lite(store, "BBB")
+    fields = ("symbol", "ts", "open", "high", "low", "close", "volume", "interval", "source")
+    assert [[getattr(b, f) for f in fields] for b in full] == [[getattr(b, f) for f in fields] for b in lite]
+    assert lite[0].close is other[0].close and lite[0].ts is other[0].ts  # shared objects
+    assert read_lite(store, "NONE") == []

@@ -71,6 +71,7 @@ def main() -> int:
     settings = Settings()
     store = BarStore(settings.data_dir)
     symbols = args.symbols or (spec.universe() if spec.universe else UNIVERSE)
+    print(f"Loading bars for {len(symbols)} symbols...", flush=True)
     uni = load_universe(store, symbols)
     if uni.missing:
         more = len(uni.missing) - 20

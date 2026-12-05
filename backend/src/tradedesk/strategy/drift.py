@@ -53,17 +53,22 @@ class EarningsDrift:
         if len(bars) < 52:
             return None
         day, prev = bars[-1], bars[-2]
-        a = atr(bars, 14)
-        before = bars[len(bars) - 51:len(bars) - 1]  # the 50 sessions before the gap day
-        avg_vol = sum(b.volume for b in before) / len(before)
-        if not a or avg_vol <= 0 or prev.close <= 0:
+        if prev.close <= 0:
             return None
+        # cheap price checks first: almost every day fails them
         gap = day.open / prev.close - 1
         held = day.close / prev.close - 1
-        vol_ratio = day.volume / avg_vol
         if not (self.gap_min <= gap <= MAX_GAP and held >= self.gap_min):
             return None
-        if day.close < (day.high + day.low) / 2 or vol_ratio < MIN_VOLUME_RATIO:
+        if day.close < (day.high + day.low) / 2:
+            return None
+        before = bars[len(bars) - 51:len(bars) - 1]  # the 50 sessions before the gap day
+        avg_vol = sum(b.volume for b in before) / len(before)
+        a = atr(bars, 14)
+        if not a or avg_vol <= 0:
+            return None
+        vol_ratio = day.volume / avg_vol
+        if vol_ratio < MIN_VOLUME_RATIO:
             return None
         if day.close < MIN_PRICE or float(day.close) * avg_vol < MIN_DOLLAR_VOLUME:
             return None
