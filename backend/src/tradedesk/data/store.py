@@ -23,6 +23,7 @@ from .sources import INTERVALS, MarketDataError
 
 PRICE = pa.decimal128(18, 6)
 QUANTUM = Decimal("0.000001")
+MAX_PRICE = Decimal("1e9")  # far above any real share price; split-adjusted junk can exceed 1e12
 SCHEMA = pa.schema([
     ("ts", pa.timestamp("us", tz="UTC")),
     ("symbol", pa.string()),
@@ -87,6 +88,10 @@ class BarStore:
                                       f"{symbol}/{interval}/{source}")
             if b.ts.tzinfo is None:
                 raise MarketDataError("Bar timestamps must be timezone-aware")
+            if max(b.open, b.high, b.low, b.close) >= MAX_PRICE:
+                raise MarketDataError(
+                    f"{symbol}: price {max(b.open, b.high, b.low, b.close):.0f} on {b.ts.date()} is not a "
+                    "usable share price (usually many reverse splits); not stored")
         merged = {b.ts: b for b in self.read(symbol, interval, source)}
         changed = 0
         for b in bars:
