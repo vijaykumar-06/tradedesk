@@ -34,7 +34,8 @@ def uptrend(n: int = 260) -> list[float]:
 
 
 def test_registry_and_grids():
-    assert set(REGISTRY) == {"trend_pullback", "breakout", "trend_pullback_v2", "breakout_v2"}
+    assert set(REGISTRY) == {"trend_pullback", "breakout", "trend_pullback_v2", "breakout_v2",
+                             "insider_cluster", "earnings_drift"}
     for spec in REGISTRY.values():
         assert spec.default in spec.grid and len(spec.grid) <= 4  # small grids: less curve fitting
 
@@ -124,3 +125,49 @@ def test_v2_pullback_exits_on_close_above_5_day_average():
     closes = uptrend()
     closes[-3:] = [closes[-4] * 0.95, closes[-4] * 0.94, closes[-4] * 1.02]
     assert s.exit_signal("TST", BarView(series(closes)), DAYS[0])
+
+
+# ---- earnings_drift ------------------------------------------------------------------
+def gap_series(gap=0.06, held=0.07, vol_mult=3.0, high_mult=1.01) -> list[Bar]:
+    """80 quiet sessions, then a gap day: open +gap, close +held, high = high_mult x max(open, close)."""
+    bars = series([50 + 0.02 * i for i in range(80)])
+    prev = bars[-2].close
+    o, c = prev * D(str(1 + gap)), prev * D(str(1 + held))
+    low, high = min(o, c) * D("0.99"), max(o, c) * D(str(high_mult))
+    bars[-1] = Bar(symbol="TST", ts=bars[-1].ts, open=o.quantize(D("0.01")), high=high.quantize(D("0.01")),
+                   low=low.quantize(D("0.01")), close=c.quantize(D("0.01")),
+                   volume=int(1_000_000 * vol_mult))
+    return bars
+
+
+def test_drift_signals_on_held_gap_with_volume():
+    from tradedesk.strategy.drift import EarningsDrift
+
+    s = EarningsDrift({"gap_min": 0.03, "trail_atr": 3})
+    sig = s.scan("TST", BarView(gap_series()))
+    assert sig is not None
+    p = sig.plan
+    assert p.entry > gap_series()[-1].close and p.stop < gap_series()[-1].low
+    assert p.reward_risk >= 4 and "gap +" in p.rationale
+
+
+def test_drift_rejects_weak_or_suspicious_gaps():
+    from tradedesk.strategy.drift import EarningsDrift
+
+    s = EarningsDrift({"gap_min": 0.03, "trail_atr": 3})
+    assert s.scan("TST", BarView(gap_series(vol_mult=1.5))) is None   # not enough volume
+    assert s.scan("TST", BarView(gap_series(gap=0.25, held=0.26))) is None  # takeover-size jump
+    assert s.scan("TST", BarView(gap_series(held=0.01))) is None      # gap faded
+    assert s.scan("TST", BarView(gap_series(high_mult=1.25))) is None  # closed in the lower half
+    assert EarningsDrift({"gap_min": 0.08, "trail_atr": 3}).scan("TST", BarView(gap_series())) is None
+
+
+def test_drift_trailing_stop_follows_highest_close():
+    from tradedesk.strategy.drift import EarningsDrift
+    from tradedesk.strategy.indicators import atr as atr_
+
+    s = EarningsDrift({"gap_min": 0.03, "trail_atr": 2})
+    bars = BarView(series(uptrend(80)))
+    entry_day = bars[-10].ts.date()
+    expected = max(b.close for b in bars[-10:]) - 2 * atr_(bars, 14)
+    assert s.trail_stop("TST", bars, entry_day, D(0)) == expected.quantize(D("0.01"), rounding="ROUND_FLOOR")

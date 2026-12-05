@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     # Upcoming earnings dates from finnhub.io (free). Without it the earnings
     # blackout check reports "unknown - check manually".
     finnhub_api_key: SecretStr = SecretStr("")
+    # SEC EDGAR asks automated clients to identify themselves: "TradeDesk Your Name you@example.com"
+    sec_user_agent: str = ""
 
     @property
     def database_url(self) -> str:

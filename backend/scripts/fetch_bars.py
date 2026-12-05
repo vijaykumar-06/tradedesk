@@ -16,6 +16,7 @@ import argparse
 import logging
 import sys
 from datetime import date
+from pathlib import Path
 
 from tradedesk.api.container import build_container
 from tradedesk.config import BrokerKind, Settings
@@ -24,7 +25,8 @@ from tradedesk.data.sources import INTERVALS, SOURCE_IBKR, SOURCE_RESEARCH
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("symbols", nargs="+")
+    parser.add_argument("symbols", nargs="*")
+    parser.add_argument("--file", type=Path, help="text file with one symbol per line")
     parser.add_argument("--source", choices=[SOURCE_IBKR, SOURCE_RESEARCH], default=SOURCE_IBKR)
     parser.add_argument("--interval", choices=INTERVALS, default="1d")
     parser.add_argument("--start", type=date.fromisoformat)
@@ -32,6 +34,10 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="only check stored bars")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
+    if args.file:
+        args.symbols += [s.strip().upper() for s in args.file.read_text().split() if s.strip()]
+    if not args.symbols:
+        parser.error("give symbols or --file")
 
     settings = Settings()
     needs_ibkr = args.source == SOURCE_IBKR and not args.check

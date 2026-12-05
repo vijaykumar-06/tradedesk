@@ -42,6 +42,8 @@ class IbkrHistory:
         self._clock = clock or Clock()
         self._limiter = limiter or RateLimiter(max_requests=55, window=600, min_interval=1.0,
                                                max_wait=600)
+        # contract lookups are not historical requests; IBKR's general limit is ~50 messages/s
+        self._lookup_limiter = RateLimiter(max_requests=20, window=1, max_wait=5)
         self._contracts: dict[str, Any] = {}
 
     def bars(self, symbol: str, interval: str, start: date, end: date) -> list[Bar]:
@@ -73,7 +75,7 @@ class IbkrHistory:
         if symbol not in self._contracts:
             from ib_async import Stock  # optional dependency
 
-            self._limiter.acquire()
+            self._lookup_limiter.acquire()
             qualified = self._session.run(
                 lambda: self._ib.qualifyContractsAsync(Stock(symbol, "SMART", "USD")))
             if not qualified or qualified[0] is None:

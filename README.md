@@ -112,6 +112,16 @@ python scripts\backtest.py NAME --simple     # one quick in-sample run (not judg
 Backtests replay stored IBKR daily bars through the live risk engine with IBKR
 commissions and cautious fill rules. See `docs/specs/backtest.md`.
 
+## Insider buying data (SEC)
+
+```powershell
+python scripts\insider_data.py                          # needs SEC_USER_AGENT in backend\.env
+python scripts\fetch_bars.py --file data\sec\universe.txt
+python scripts\backtest.py insider_cluster
+```
+
+See `docs/specs/smartmoney.md`.
+
 ## API
 
 | Method | Path | Purpose |
