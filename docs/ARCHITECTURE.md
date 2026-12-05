@@ -59,7 +59,7 @@ Market data ─▶ Scanner ─▶ TradePlan ─▶ AI analyst note (read-only)
 | API | `backend/src/tradedesk/api` | FastAPI app used by the dashboard and MCP server | Phase 0 ✅ |
 | Brokers/IBKR | `backend/src/tradedesk/brokers/ibkr` | IBKR adapter via `ib_async` (paper only) | Phase 1 ✅ connected to paper; test order pending USD cash |
 | Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 ✅ bars, calendar, Parquet store, quality checks, earnings dates (Finnhub) (spec: `docs/specs/market-data.md`) |
-| Strategy | `backend/src/tradedesk/strategy` | Rule sets that turn bars into TradePlans | Phase 2: interface, indicators, `trend_pullback`, `breakout` v1 and v2 (all failed the pass marks; see `docs/research/log.md`) (spec: `docs/specs/backtest.md`) |
+| Strategy | `backend/src/tradedesk/strategy` | Rule sets that turn bars into TradePlans | Phase 2: interface, indicators, `trend_pullback`, `breakout` (v1, v2), `earnings_drift` (v1, v2), `insider_cluster` (v1): all failed the pass marks; see `docs/research/log.md` (spec: `docs/specs/backtest.md`) |
 | Backtest | `backend/src/tradedesk/backtest` | Walk-forward backtests with fees and slippage | Phase 2 ✅ engine, metrics, walk-forward, pass marks |
 | Smart money | `backend/src/tradedesk/smartmoney` | SEC Form 4, Congress, NSE bulk/block deals as features | Phase 2: SEC Form 4 insider purchases and cluster buys ✅ (spec: `docs/specs/smartmoney.md`) |
 | Analyst | `backend/src/tradedesk/analyst` | Claude/Gemini notes on news and earnings (read-only) | Phase 3 |
