@@ -61,7 +61,7 @@ Market data ─▶ Scanner ─▶ TradePlan ─▶ AI analyst note (read-only)
 | Market data | `backend/src/tradedesk/data` | Historical bars, earnings calendar, storage | Phase 1 ✅ bars, calendar, Parquet store, quality checks, earnings dates (Finnhub) (spec: `docs/specs/market-data.md`) |
 | Strategy | `backend/src/tradedesk/strategy` | Rule sets that turn bars into TradePlans | Phase 2: interface, indicators, `trend_pullback`, `breakout` (v1, v2), `earnings_drift` (v1, v2), `insider_cluster` (v1): all failed the pass marks; see `docs/research/log.md` (spec: `docs/specs/backtest.md`) |
 | Backtest | `backend/src/tradedesk/backtest` | Walk-forward backtests with fees and slippage | Phase 2 ✅ engine, metrics, walk-forward, pass marks |
-| Smart money | `backend/src/tradedesk/smartmoney` | SEC Form 4, Congress, NSE bulk/block deals as features | Phase 2: SEC Form 4 insider purchases and cluster buys ✅ (spec: `docs/specs/smartmoney.md`) |
+| Smart money | `backend/src/tradedesk/smartmoney` | SEC Form 4, Congress, NSE bulk/block deals as features | Phase 2: SEC Form 4 insider cluster buys ✅; Form 13F fund managers' big bets ✅ (spec: `docs/specs/smartmoney.md`) |
 | Analyst | `backend/src/tradedesk/analyst` | Claude/Gemini notes on news and earnings (read-only) | Phase 3 |
 | Alerts | `backend/src/tradedesk/alerts` | Telegram/email notifications | Phase 3 |
 | MCP server | `backend/src/tradedesk/mcp` | Tools for Claude/JARVIS; calls the API, cannot approve | Phase 3 |
