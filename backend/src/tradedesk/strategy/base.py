@@ -39,6 +39,12 @@ class Strategy(Protocol):
 #   def exit_signal(self, symbol: str, bars: BarView, entry_day: date) -> bool
 #       Called after each close for open positions. True = sell at the next
 #       session's open (live: the evening scanner raises a "sell at open" alert).
+#
+#   def trail_stop(self, symbol: str, bars: BarView, entry_day: date,
+#                  current_stop: Decimal) -> Decimal | None
+#       Called after each close for open positions. A higher value raises the
+#       stop for the next session; lower values are ignored (live: the scanner
+#       proposes moving the broker stop up, through ExecutionService).
 
 
 class BarView(Sequence[Bar]):

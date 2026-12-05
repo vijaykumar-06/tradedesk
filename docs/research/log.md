@@ -18,3 +18,6 @@ Notes on v1 (2026-12-04):
 Engine check (2026-12-04, not a judged run): a strategy that peeks 5 days ahead made +1.47R a trade (PF 18.8, +351%); random entries made −0.18R a trade and +0.5% in money (PF 1.00). The engine rewards a real edge and charges for none, so the v1/v2 results are genuine: both rule sets are close to random on these 50 large caps after costs.
 
 Each rule set has one version left. Not to be used for small tweaks of the same idea.
+| 2026-12-04 | earnings_drift | v1 | Gap up on heavy volume as an earnings proxy, trailing stop, 6-week hold (rules in e8f5ac9, committed before running). 50 large caps | **FAILED** – 105 trades, +0.041R (−0.167R without top 5), PF 1.34 ✅, max DD 7.2% ✅, Sharpe 0.39, 6/7 years positive ✅. Exits: 50 stop, 34 trail, 14 time, 4 target |
+
+Notes on earnings_drift v1: the closest so far (three marks pass that the price-pattern rule sets failed), but only 105 trades on 50 large caps and the result leans on a few big winners. The drift is documented as stronger in smaller, less-followed companies. Planned v2, decided now and before seeing any other data: the same rules, unchanged, on the wider universe of mid and small caps that the insider data will supply.

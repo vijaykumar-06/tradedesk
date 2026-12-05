@@ -305,3 +305,22 @@ def test_market_view_matches_the_day(limits):
     Backtester(MarketWatcher({}), {"AAA": flat("AAA")}, cfg, market=spy).run()
     with pytest.raises(ValueError, match="market"):
         Backtester(MarketWatcher({}), {"AAA": flat("AAA")}, cfg)
+
+
+class Trailing(Scripted):
+    """Raises the stop to 1 below the latest close; tries to lower it once (ignored)."""
+
+    def trail_stop(self, symbol, bars, entry_day, current_stop):
+        close = bars[-1].close
+        return close - 1 if close > 100 else current_stop - 5
+
+
+def test_trailing_stop_only_moves_up(limits):
+    bars = with_bars(flat("AAA"), {1: (100, 100.4, 99.9, 100.2), 2: (100.5, 102.5, 100.4, 102),
+                                   3: (101.9, 102, 99.5, 100.5)})
+    strat = Trailing({("AAA", DAYS[0]): (plan(target=110), 1.0)})
+    res = Backtester(strat, {"AAA": bars}, BacktestConfig(start=DAYS[0], end=DAYS[-1], limits=limits)).run()
+    (t,) = res.trades
+    # after day 2 the stop is 101 (close 102 - 1); day 3 trades down through it
+    assert (t.exit_reason, t.exit_day, t.exit_price) == ("trail", DAYS[3], D("100.9495"))
+    assert t.stop == D("98")  # the trade keeps its initial stop for R calculations
