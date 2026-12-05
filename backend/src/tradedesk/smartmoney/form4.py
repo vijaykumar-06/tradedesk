@@ -83,13 +83,13 @@ def clean_symbol(raw: str) -> str | None:
     """Tidy a ticker as typed in a filing: "(CALX)" -> CALX, "NYSE:FBC" -> FBC,
     "GEF,GEF.B" -> GEF, "brk.b" -> BRK.B. Returns None for anything else ("--", "N/A")."""
     text = (raw or "").upper().strip().strip("\"'()[] ")
-    text = re.split(r"[,;/\s]+", text)[0] if text else ""
-    if ":" in text:
-        text = text.rsplit(":", 1)[1]
-    text = text.strip("()[] .")
-    if text in {"NONE", "NA", "N/A"} or not _TICKER.match(text):
+    if text in {"NONE", "NA", "N/A", "N.A.", "-", "--"}:
         return None
-    return text
+    if ":" in text:  # exchange prefix, e.g. "NYSE:FBC" or "NASDAQ: LUMO"
+        text = text.rsplit(":", 1)[1].strip()
+    text = re.split(r"[,;/\s]+", text)[0] if text else ""
+    text = text.strip("()[] .")
+    return text if _TICKER.match(text) else None
 
 
 def _role(relationship: str) -> str:
