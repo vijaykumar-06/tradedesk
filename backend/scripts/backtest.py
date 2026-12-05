@@ -4,6 +4,7 @@
     python scripts/backtest.py STRATEGY                        # default universe, walk-forward
     python scripts/backtest.py STRATEGY --simple               # one run with default parameters
     python scripts/backtest.py STRATEGY --symbols AAPL MSFT --start 2019-01-01
+    python scripts/backtest.py earnings_drift --file data/sec/universe.txt
 
 Uses bars from data/bars/ibkr/1d (download them with fetch_bars.py first).
 Walk-forward: parameters are chosen on 3 years and tested on the next year,
@@ -17,6 +18,7 @@ import argparse
 import sys
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from tradedesk.backtest.data import load_universe
 from tradedesk.backtest.engine import BacktestConfig, Backtester
@@ -52,6 +54,7 @@ def main() -> int:
     parser.add_argument("strategy", nargs="?")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--symbols", nargs="+")
+    parser.add_argument("--file", type=Path, help="text file with one symbol per line")
     parser.add_argument("--start", type=date.fromisoformat)
     parser.add_argument("--end", type=date.fromisoformat)
     parser.add_argument("--simple", action="store_true", help="single run, default parameters")
@@ -70,6 +73,8 @@ def main() -> int:
 
     settings = Settings()
     store = BarStore(settings.data_dir)
+    if args.file:
+        args.symbols = (args.symbols or []) + [x.strip().upper() for x in args.file.read_text().split()]
     symbols = args.symbols or (spec.universe() if spec.universe else UNIVERSE)
     print(f"Loading bars for {len(symbols)} symbols...", flush=True)
     uni = load_universe(store, symbols)

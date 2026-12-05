@@ -355,3 +355,15 @@ def test_service_reports_invalid_symbols_instead_of_crashing(tmp_path):
     svc = _service(tmp_path, FakeSource([]), datetime(2026, 12, 1, 3, 0, tzinfo=UTC))
     result = svc.update("(CALX)")
     assert not result.ok and "Invalid symbol" in result.summary()
+
+
+def test_store_refuses_absurd_prices_and_service_skips_them(tmp_path):
+    bars = load_csv_bars()
+    junk = bars[0].model_copy(update={"open": Decimal("4e12"), "high": Decimal("5e12")})
+    with pytest.raises(MarketDataError, match="reverse splits"):
+        BarStore(tmp_path).upsert("AAPL", "1d", "ibkr", [junk, *bars[1:]])
+    assert BarStore(tmp_path).read("AAPL", "1d", "ibkr") == []  # nothing half-written
+
+    svc = _service(tmp_path, FakeSource([junk, *bars[1:]]), datetime(2026, 12, 1, 3, 0, tzinfo=UTC))
+    result = svc.update("AAPL", start=date(2026, 11, 1))
+    assert not result.ok and "reverse splits" in result.summary()
